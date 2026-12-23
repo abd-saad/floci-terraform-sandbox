@@ -47,4 +47,32 @@ module "load_balancer" {
 ```
 
 <!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.0 |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_default_service"></a> [default\_service](#input\_default\_service) | Name of the service that gets every request no path pattern matches | `string` | n/a | yes |
+| <a name="input_listener_port"></a> [listener\_port](#input\_listener\_port) | Port the load balancer listens on | `number` | n/a | yes |
+| <a name="input_name"></a> [name](#input\_name) | Name of the load balancer, also used to name its security group and target groups | `string` | n/a | yes |
+| <a name="input_services"></a> [services](#input\_services) | Services behind the load balancer, by name. `port` and `health_path` belong to the<br/>containers. Requests that match `path_patterns` go to that service, and the lowest<br/>`priority` is checked first. | <pre>map(object({<br/>    port          = number<br/>    health_path   = string<br/>    path_patterns = optional(list(string), [])<br/>    priority      = optional(number)<br/>  }))</pre> | n/a | yes |
+| <a name="input_subnet_ids"></a> [subnet\_ids](#input\_subnet\_ids) | IDs of the subnets for the load balancer, in at least two availability zones | `list(string)` | n/a | yes |
+| <a name="input_tags"></a> [tags](#input\_tags) | Tags for every resource | `map(string)` | `{}` | no |
+| <a name="input_vpc_id"></a> [vpc\_id](#input\_vpc\_id) | ID of the VPC the load balancer and its services run in | `string` | n/a | yes |
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| <a name="output_arn"></a> [arn](#output\_arn) | ARN of the load balancer |
+| <a name="output_listener_port"></a> [listener\_port](#output\_listener\_port) | Port the load balancer listens on |
+| <a name="output_security_group_id"></a> [security\_group\_id](#output\_security\_group\_id) | ID of the load balancer's security group. It has no rules of its own |
+| <a name="output_subnet_ids"></a> [subnet\_ids](#output\_subnet\_ids) | IDs of the subnets the load balancer is in |
+| <a name="output_target_group_arns"></a> [target\_group\_arns](#output\_target\_group\_arns) | ARN of each service's target group, by service name |
 <!-- END_TF_DOCS -->

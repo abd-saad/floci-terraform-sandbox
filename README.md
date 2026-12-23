@@ -1,73 +1,45 @@
 # floci sandbox
 
-A three-tier web app on AWS, built with Terraform and run entirely on your own machine
-against [floci](https://floci.io/floci/), a local AWS emulator. Nothing here touches a real
-AWS account.
+A small web app on AWS, built with Terraform and run entirely on your own machine against
+[floci](https://floci.io/floci/), a local AWS emulator. Nothing here touches a real AWS
+account or costs money.
 
-- **Infrastructure:** VPC, load balancer, ECS Fargate and PostgreSQL on RDS, in separate
-  stacks with remote state.
-- **Tests:** the network and security design is tested in seconds against a mocked AWS, and
-  the running app is tested end to end.
-- **CI:** every pull request is linted, scanned, and built from nothing in floci.
+- **A three-tier app:** a web page, an API and a PostgreSQL database, behind a load balancer.
+- **The AWS design you would expect:** a VPC with public, private and database subnets,
+  containers on ECS Fargate, a database on RDS, and its password in Secrets Manager.
+- **Small stacks and modules:** the network and the app have separate state, and every
+  module lives in this repo.
+- **Settings per environment:** one folder of settings for each environment.
+- **Tests at three levels:** a mocked AWS, a security scan and the running app.
+- **CI:** every pull request is checked, and built from nothing in floci.
+
+AI agents: read [AGENTS.md](AGENTS.md) before you change anything.
 
 ## Quick start
 
-Needs Docker, `jq` and [mise](https://mise.jdx.dev), which installs Terraform and the
-other tools.
+You need Docker, `jq`, `curl` and [mise](https://mise.jdx.dev), which installs Terraform and
+the other tools.
+
+On an Intel machine, first set `cpu_architecture = "X86_64"` in
+`terraform/app/envs/dev/terraform.tfvars`. The default is for Apple Silicon and other ARM
+machines. Choose before the first apply, because changing it later doesn't rebuild the images.
 
 ```sh
 mise trust && mise install
 mise run up                 # start floci on localhost:4566
-mise run bootstrap          # create the state bucket
+mise run bootstrap          # create the bucket for Terraform state
 mise run apply networking   # create the VPC
-mise run apply app          # build the images, create the app (a few minutes)
+mise run apply app          # build the images and create the app (a few minutes)
 mise run smoke              # test it
 ```
 
-App: <http://localhost:8080>
+Terraform shows its plan and asks before it changes anything. Read the plan, then type `yes`.
 
-Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
+- **App:** <http://localhost:8080>
+- **Web console:** <http://localhost:4566/_floci/ui>, to look at the AWS resources. It starts
+  on your first visit.
 
-## Layout
-
-| Path | What it does |
-|---|---|
-| `compose.yaml` | Runs floci, with data saved in `./data` |
-| `mise.toml` | Tool versions and tasks |
-| `terraform/_aws/` | `floci` AWS profile. The `test`/`test` credentials are dummies |
-| `terraform/bootstrap/` | S3 bucket for remote state. Keeps its own state locally |
-| `terraform/environments/dev/` | The `dev` environment: one folder per stack, with its settings in `terraform.tfvars` |
-| `terraform/environments/dev/networking/` | VPC, public and private and database subnets in two AZs, one NAT gateway |
-| `terraform/environments/dev/app/` | Calls the `app` module. Needs `networking` |
-| `terraform/modules/app/` | Three-tier app: load balancer, ECS services and PostgreSQL. [Details](terraform/modules/app/README.md) |
-| `src/` | Source and Dockerfile for the `web` and `api` images |
-| `scripts/prune-interfaces.sh` | Removes network interfaces left by a crash. `mise run up` runs it |
-| `tests/` in a stack or module | Its tests, against a mocked AWS |
-| `scripts/test.sh` | Validates and tests every stack and module |
-| `scripts/smoke.sh` | End-to-end test of the app |
-| `.checkov.yaml` | Security scan settings, with a reason for every skipped rule |
-| `.github/workflows/ci.yml` | CI: all checks, plus a full build and test in floci |
-
-Each stack and module uses the same files: `main.tf`, `variables.tf`, `outputs.tf` and
-`versions.tf`. Stacks add `providers.tf`, `backend.tf` and `terraform.tfvars`. Modules never
-contain settings for one environment.
-
-## Tasks
-
-| Command | What it does |
-|---|---|
-| `mise run up` / `down` | Start or stop floci. Data is kept |
-| `mise run bootstrap` | Create the state bucket |
-| `mise run plan <stack>` | Show pending changes |
-| `mise run apply <stack>` | Apply a stack |
-| `mise run destroy <stack>` | Destroy a stack |
-| `mise run smoke` | Test the app end to end |
-| `mise run plan <stack> --env <env>` | Use another environment. Also works for `apply` and `destroy`. The default is `dev` |
-| `mise run fmt` | Format Terraform files |
-| `mise run test` | Validate and test every stack and module, without floci |
-| `mise run check` | Everything in `test`, plus formatting, linting and a security scan |
-
-## Three-tier app
+## Architecture
 
 ```mermaid
 flowchart TB
@@ -92,6 +64,17 @@ flowchart TB
     secret[Secrets Manager] -.->|database password| api
 ```
 
+### What happens when you add an item
+
+1. You type a name on the page and select **Add**. The page came from the `web` service.
+2. The browser sends `POST /items` to the load balancer on port 8080.
+3. The path matches `/items`, so the load balancer passes the request to the `api` service.
+4. The API checks that the name isn't empty and saves the item in PostgreSQL. ECS gave it the
+   database password from Secrets Manager when the container started.
+5. The API answers `201`, and the page loads the list again with `GET /items`.
+
+### Routes
+
 | Route | Result |
 |---|---|
 | `GET /` | Web page |
@@ -100,68 +83,214 @@ flowchart TB
 | `GET /items/{id}` | Get one item |
 | `DELETE /items/{id}` | Delete one item |
 
-**Change the code:** edit `src/`, then run `mise run apply app`. Images are
-tagged with a hash of their source, so Terraform rebuilds, pushes and redeploys only what
-changed.
+## Layout
 
-**Read the logs:** `docker logs -f floci-floci-1 2>&1 | grep 'ecs:app-api'`
+A **stack** is a folder you apply, with its own state. A **module** is a building block that
+stacks call.
 
-- Images are built for `arm64` (Apple Silicon). On an Intel machine, set
-  `cpu_architecture` in `terraform/environments/dev/app/terraform.tfvars` before the first apply.
-- Destroying `app` deletes the database and its data.
-- Destroy `app` before `networking`, because it uses the VPC.
-- If `destroy app` hangs on security groups, stop it, run `mise run down` and `mise run up`,
-  then destroy again. That clears network interfaces left behind by a crash.
-- `mise run down` leaves floci's image registry container running. It holds your images.
+| Stack | What it holds |
+|---|---|
+| [`terraform/bootstrap/`](terraform/bootstrap/README.md) | The S3 bucket for the other stacks' state |
+| [`terraform/networking/`](terraform/networking/README.md) | The network |
+| [`terraform/app/`](terraform/app/README.md) | The app, and the rules for who may connect to whom |
+
+| Module | What it creates |
+|---|---|
+| [`networking`](terraform/modules/networking/README.md) | VPC, subnets and routes |
+| [`load-balancer`](terraform/modules/load-balancer/README.md) | Load balancer that picks a service by path |
+| [`service`](terraform/modules/service/README.md) | One service on ECS, with its image |
+| [`database`](terraform/modules/database/README.md) | PostgreSQL database |
+
+| Everything else | What it does |
+|---|---|
+| `src/web/` | The web page: one HTML file served by nginx |
+| `src/api/` | The API, in Python |
+| `helpers/smoke.sh` | Tests the running app |
+| `helpers/test.sh` | Validates and tests every stack and module |
+| `helpers/docs.sh` | Updates or checks the tables in the stack and module READMEs |
+| `helpers/check-modules.sh` | Checks that every module comes from this repo |
+| `helpers/prune-interfaces.sh` | Removes network interfaces left by a crash. `mise run up` runs it |
+| `terraform/_aws/` | The `floci` AWS profile. Its `test`/`test` credentials are dummies |
+| `compose.yaml` | Runs floci, with data saved in `data/` |
+| `mise.toml` | Tool versions and commands |
+| `.checkov.yaml` | Security scan settings, with a reason for each skipped rule |
+| `.pre-commit-config.yaml` | The checks that `mise run hooks` sets up |
+| `.github/workflows/ci.yml` | CI |
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `mise run up` / `mise run down` | Start or stop floci. Data is kept |
+| `mise run bootstrap` | Create the state bucket |
+| `mise run plan <stack>` | Show pending changes |
+| `mise run apply <stack>` | Apply a stack |
+| `mise run destroy <stack>` | Destroy a stack |
+| `mise run smoke` | Test the running app |
+| `mise run test` | Validate every stack and module, and run their tests. Doesn't need floci |
+| `mise run check` | Everything in `test`, plus formatting, linting, docs, a security scan and a check that no module comes from outside this repo |
+| `mise run fmt` | Format the Terraform files |
+| `mise run docs` | Update the tables of inputs and outputs in the stack and module READMEs |
+| `mise run hooks` | Optional: install Git hooks, which run the checks that match your changes before each commit |
+
+`<stack>` is `networking` or `app`. `plan`, `apply` and `destroy` use the `dev` environment.
+Add `--env` for another one: `mise run plan app --env <env>`.
+
+## How to
+
+### Change the code
+
+Edit `src/`, then run `mise run apply app`. Each image is tagged with a hash of its source, so
+Terraform rebuilds and redeploys only the services you changed.
+
+### Read the logs
+
+```sh
+docker logs -f floci-floci-1 2>&1 | grep 'ecs:app-api'
+```
+
+Use `ecs:app-web` for the web page.
+
+### Add a service
+
+A service is a container behind the load balancer, such as `web` or `api`. For one called
+`orders`:
+
+1. Put its code and a `Dockerfile` in `src/orders/`.
+2. Add `orders` to `local.services` in `terraform/app/locals.tf`. The name must match the
+   folder. Set:
+   - `port`, and a `health_path` that answers `200`
+   - `security_group_description`
+   - `path_patterns`, the paths it serves, and a `priority` no other service uses. Without
+     them no request reaches the service, and ECS refuses to start it.
+3. If it needs settings, add them to `local.environment` in the same file. Passwords go in
+   `local.secrets`, and the role in `terraform/app/iam.tf` must be allowed to read them.
+4. Add its rules in `terraform/app/security.tf`, or nothing may connect to it:
+   - its group in `security_group_ids`
+   - who may connect to it, in the `tier` rule
+   - its name in the outbound rule. It needs this to download its image and write logs.
+5. If it uses the database, add a separate rule for that. The `tier` rule allows one source
+   for each target, and the database already has `api`.
+6. Update `terraform/app/tests/app.tftest.hcl`, which lists every allowed connection, and add
+   the new paths to `helpers/smoke.sh`.
+7. Run `mise run check`, `mise run apply app` and `mise run smoke`.
+
+### Add a module
+
+Add one when a part of the architecture has several resources that belong together. Don't wrap
+a single resource.
+
+1. Create `terraform/modules/<name>/` with `main.tf`, `variables.tf`, `outputs.tf`,
+   `versions.tf` and `README.md`. Copy `versions.tf` from another module.
+2. End the README with the lines `<!-- BEGIN_TF_DOCS -->` and `<!-- END_TF_DOCS -->`, then
+   run `mise run docs` to fill in the tables between them.
+3. Add tests in the module's `tests/` folder. `mise run test` finds them.
+4. Call it from a stack with `source = "../modules/<name>"`. Modules don't call each other,
+   and modules from outside this repo aren't allowed.
+
+### Add a stack
+
+Add one when something should be applied and destroyed on its own.
+
+1. Create `terraform/<stack>/` and copy in `versions.tf`, `providers.tf` and `backend.tf` from
+   `terraform/networking/`. Fix the path in the comment in `backend.tf`. There is no state key
+   to change, because the commands build it from the environment and stack names.
+2. Add `main.tf`, `variables.tf`, `outputs.tf`, and the settings in
+   `envs/dev/terraform.tfvars`. The commands need that file.
+3. Add a `README.md` that ends with the same two marker lines as a module's, and run
+   `mise run docs`.
+4. To use the VPC, copy the `terraform_remote_state` block from `terraform/app/main.tf`. It
+   needs an `environment` variable.
+5. Add tests in the stack's `tests/` folder if it makes design choices of its own.
+6. Run `mise run apply <stack>`. Commit the `.terraform.lock.hcl` file it creates.
+7. Add the stack to `.github/workflows/ci.yml`, which names each stack it builds.
+
+### Add an environment
+
+One emulator has room for only one environment. A second would clash on resource names and
+port 8080. So this is for another emulator or a real AWS account.
+
+1. In both `terraform/networking/` and `terraform/app/`, create `envs/<env>/terraform.tfvars`.
+   Copy the `dev` one and change the values.
+2. Set `environment` to the same name as the folder. The app uses it to find the network's
+   state.
+3. Point the provider and state settings at the new emulator or account. They are shared by
+   all environments. For real AWS, see
+   [Before you use a real AWS account](#before-you-use-a-real-aws-account).
+4. Add `--env <env>` to `plan`, `apply` and `destroy`. Each environment gets its own state
+   automatically, at `<env>/<stack>/terraform.tfstate`.
+
+`mise run smoke` has no `--env`. It tests the environment you last used with the `app` stack.
 
 ## Testing
 
-| Layer | Command | What it proves | What it can't |
+| Layer | Command | What it proves | What it can't prove |
 |---|---|---|---|
 | Terraform tests | `mise run test` | The design is as intended: who may connect to what, where each part runs, how requests are routed | That AWS or floci accepts it |
 | Security scan | `mise run check` | Known risky settings are fixed, or skipped for a stated reason | That the app itself is secure |
 | Smoke test | `mise run smoke` | The page, API and database work together | That the network rules are right |
 
-The Terraform tests matter most for the network rules. floci stores security groups but doesn't
-enforce them on the load balancer or database, so the app would work here even with a rule
-missing or wide open.
+The Terraform tests matter most for the network rules. The app would work in floci even with
+a rule missing or wide open, so only these tests catch that mistake.
 
 CI runs all three on every pull request. It also builds each stack from nothing in floci and
 checks that a second plan has no changes.
 
-## Add a stack
+## floci compared with real AWS
 
-1. Create `terraform/environments/dev/<stack>/` and copy in `versions.tf`, `providers.tf` and
-   `backend.tf` from `networking`.
-2. In `backend.tf`, change `key` to `dev/<stack>/terraform.tfstate`. Two stacks sharing a key
-   would overwrite each other's state.
-3. Add your resources in `main.tf`, inputs in `variables.tf`, their values in
-   `terraform.tfvars`, and outputs in `outputs.tf`. Then run `mise run apply <stack>`.
-4. Add tests in the stack's `tests/`. `mise run test` finds them.
+### What isn't enforced here
 
-To use the VPC from another stack, copy the `terraform_remote_state` block from
-`terraform/environments/dev/app/main.tf`.
+- **Security groups.** floci stores the rules but doesn't filter traffic with them in this
+  setup.
+- **Permissions.** floci accepts any credentials and doesn't check IAM policies in this setup.
+  A missing permission shows up only on real AWS.
 
-If more than one stack or environment needs the same resources, put them in
-`terraform/modules/<name>/` and call that.
+So an app that works here can still fail on AWS, or be more open than you think.
 
-## Add an environment
+### Before you use a real AWS account
 
-There is only `dev`, because one emulator has room for one copy of the app: a second would
-clash on resource names and port 8080. For another emulator or a real AWS account:
+This code is written for a disposable sandbox. Change at least this first:
 
-1. Copy `terraform/environments/dev/` to `terraform/environments/<env>/`, without the
-   `.terraform` folders or `app/moved.tf`.
-2. Replace `dev/` with `<env>/` in every state key: both `backend.tf` files, and the
-   `terraform_remote_state` block in `app/main.tf`.
-3. Point the provider and backend settings at the new emulator or account.
-4. Change the values in each `terraform.tfvars`.
+- **Endpoints and credentials.** Everything points at floci with dummy credentials. Change:
+  - the profile in `terraform/_aws/`
+  - `providers.tf` in every stack
+  - `backend.tf` in `networking` and `app`
+  - the `terraform_remote_state` block in `terraform/app/main.tf`
 
-For real AWS, also review the skipped rules in `.checkov.yaml`.
+  Remove the `skip_*` and path-style settings too. Never commit real credentials.
+- **State bucket name.** `tfstate` must be a name nobody else on AWS uses. Change it in
+  `terraform/bootstrap/variables.tf`, both `backend.tf` files and the
+  `terraform_remote_state` block.
+- **HTTPS.** Traffic is plain HTTP on port 8080. You need a domain, a certificate and an HTTPS
+  listener.
+- **Public access.** The load balancer accepts connections from anywhere. Here only your own
+  machine can reach it, but on AWS the whole internet can, and the API has no login.
+- **App address.** The `app_url` output, which the smoke test uses, is always `localhost`.
+- **Losing data.** In `terraform/modules/database/main.tf`, turn on deletion protection, take a
+  final snapshot and set how long to keep backups. In `terraform/modules/service/main.tf`,
+  `force_delete` lets Terraform delete a repository that still holds images.
+- **Skipped security rules.** Review each one in `.checkov.yaml`, and the `checkov:skip`
+  comments in the Terraform files.
+- **Outages.** There is one NAT gateway, one database instance and one container per service.
+  If one fails, there is no spare.
+- **Costs.** The NAT gateway, load balancer, database and containers cost money for as long as
+  they exist, even when nobody uses the app. Destroy what you don't need.
 
-## Start over
+## Troubleshooting
 
-This deletes everything in the emulator, including the database, images and remote state:
+- **`mise run destroy app` hangs on security groups.** Stop it, run `mise run down` and
+  `mise run up`, then destroy again. That clears network interfaces left behind by a crash.
+- **`mise run destroy networking` fails.** Destroy `app` first, because it uses the VPC.
+- **"No app_url output" from the smoke test.** Run `mise run apply app` first.
+- **"No settings for stack …".** Check the stack and environment names. `bootstrap` has no
+  environments, so `plan`, `apply` and `destroy` don't work on it.
+- **A container is still running after `mise run down`.** That is floci's image registry. It
+  holds your images, so leave it.
+
+### Start over
+
+> **Warning:** destroying `app` deletes the database and its data. The steps below delete
+> everything in the emulator: the database, the images and the Terraform state.
 
 ```sh
 mise run destroy app
@@ -171,4 +300,4 @@ docker volume rm floci-aws-ecr-registry-data
 rm -rf data
 ```
 
-Then follow the quick start again from `mise run up`.
+Then follow the [quick start](#quick-start) again from `mise run up`.

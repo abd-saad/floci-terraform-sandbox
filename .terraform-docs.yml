@@ -1,0 +1,17 @@
+# Settings for the tables in the READMEs of the stacks and modules. Used by `mise run docs`.
+formatter: markdown table
+
+sections:
+  show:
+    - requirements
+    - inputs
+    - outputs
+
+output:
+  file: README.md
+  mode: inject
+
+settings:
+  # Lock files of modules aren't in Git, so reading them would give a different result on
+  # each machine.
+  lockfile: false

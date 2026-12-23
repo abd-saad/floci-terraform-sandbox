@@ -1,0 +1,53 @@
+# Checks that run before each commit. Turn them on with `mise run hooks`.
+# They are the tasks from mise.toml. Each one runs only when files it checks have changed.
+repos:
+  - repo: local
+    hooks:
+      - id: fmt
+        name: Terraform formatting
+        entry: mise run check:fmt
+        language: system
+        files: ^terraform/.*\.(tf|tfvars|hcl)$
+        pass_filenames: false
+      - id: tflint
+        name: Terraform linting
+        entry: mise run check:tflint
+        language: system
+        files: ^(terraform/.*\.(tf|tfvars)|\.tflint\.hcl)$
+        pass_filenames: false
+      - id: shellcheck
+        name: Shell script linting
+        entry: mise run check:shellcheck
+        language: system
+        files: \.sh$
+        pass_filenames: false
+      - id: actionlint
+        name: CI workflow linting
+        entry: mise run check:actionlint
+        language: system
+        files: ^\.github/workflows/
+        pass_filenames: false
+      - id: security
+        name: Security scan
+        entry: mise run check:security
+        language: system
+        files: ^(terraform/.*\.(tf|tfvars)|src/.*Dockerfile|\.checkov\.yaml)$
+        pass_filenames: false
+      - id: docs
+        name: README tables
+        entry: mise run check:docs
+        language: system
+        files: ^(terraform/.*(\.tf|README\.md)|\.terraform-docs\.yml|helpers/docs\.sh)$
+        pass_filenames: false
+      - id: modules
+        name: Only modules from this repo
+        entry: mise run check:modules
+        language: system
+        files: ^(terraform/.*\.(tf|hcl)|helpers/check-modules\.sh)$
+        pass_filenames: false
+      - id: test
+        name: Terraform validation and tests
+        entry: mise run test
+        language: system
+        files: ^(terraform/.*\.(tf|hcl|sh)|src/|helpers/test\.sh)
+        pass_filenames: false

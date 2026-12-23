@@ -3,14 +3,16 @@ terraform = "1.11.4"
 tflint = "0.64.0"
 shellcheck = "0.12.0"
 actionlint = "1.7.12"
+terraform-docs = "0.25.1"
 uv = "0.14.0"
 # Python 3.13, because newer versions have to compile some of its dependencies.
 "pypi:checkov" = { version = "3.4.15", uvx_args = "--python 3.13" }
+"pypi:pre-commit" = "4.7.0"
 
 [tasks.up]
 description = "Start floci and wait until it is healthy"
 run = [
-  "scripts/prune-interfaces.sh",
+  "helpers/prune-interfaces.sh",
   "docker compose up -d --wait",
 ]
 
@@ -68,6 +70,14 @@ run = [
 description = "Format all Terraform files"
 run = "terraform fmt -recursive terraform"
 
+[tasks.docs]
+description = "Update the tables in the READMEs of all stacks and modules"
+run = "helpers/docs.sh"
+
+[tasks.hooks]
+description = "Make Git run the checks before every commit"
+run = "pre-commit install"
+
 [tasks.check]
 description = "Run every check that doesn't need floci"
 depends = ["check:*", "test"]
@@ -82,7 +92,7 @@ run = 'tflint --recursive --config="$PWD/.tflint.hcl"'
 
 [tasks."check:shellcheck"]
 description = "Lint shell scripts"
-run = "shellcheck scripts/*.sh terraform/modules/*/scripts/*.sh"
+run = "shellcheck helpers/*.sh terraform/modules/*/scripts/*.sh"
 
 [tasks."check:actionlint"]
 description = "Lint the CI workflow"
@@ -92,10 +102,18 @@ run = "actionlint"
 description = "Scan Terraform and Dockerfiles for security problems"
 run = "checkov --config-file .checkov.yaml"
 
+[tasks."check:docs"]
+description = "Check that the tables in the READMEs are up to date"
+run = "helpers/docs.sh --check"
+
+[tasks."check:modules"]
+description = "Check that every module comes from this repo"
+run = "helpers/check-modules.sh"
+
 [tasks.test]
 description = "Validate every stack and module, and test them against a mocked AWS"
-run = "scripts/test.sh"
+run = "helpers/test.sh"
 
 [tasks.smoke]
 description = "Test the app stack's API end to end"
-run = "scripts/smoke.sh"
+run = "helpers/smoke.sh"
