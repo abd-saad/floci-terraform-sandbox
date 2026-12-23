@@ -1,14 +1,14 @@
-output "api_url" {
-  description = "Base URL of the items API"
-  value       = "http://${aws_apigatewayv2_api.items.id}.execute-api.localhost.floci.io:4566"
+output "app_url" {
+  description = "Address of the app, through the load balancer"
+  value       = "http://localhost:${local.listener_port}"
 }
 
-output "table_name" {
-  description = "Name of the DynamoDB table"
-  value       = aws_dynamodb_table.items.name
+output "database_endpoint" {
+  description = "Database address, reachable only inside the VPC"
+  value       = aws_db_instance.this.endpoint
 }
 
-output "function_name" {
-  description = "Name of the Lambda function"
-  value       = aws_lambda_function.api.function_name
+output "images" {
+  description = "Deployed images in ECR"
+  value       = local.images
 }

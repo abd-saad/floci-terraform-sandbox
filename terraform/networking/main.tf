@@ -23,6 +23,10 @@ module "vpc" {
   private_subnets = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 8, k)]
   public_subnets  = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 8, k + 4)]
 
+  # A separate route table keeps the database subnets off the internet.
+  database_subnets                   = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 8, k + 8)]
+  create_database_subnet_route_table = true
+
   enable_nat_gateway = true
   single_nat_gateway = true
 

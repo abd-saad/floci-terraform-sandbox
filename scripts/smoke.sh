@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# End-to-end test of the app stack's items API.
+# End-to-end test of the three-tier app: page, API and database.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if ! url=$(terraform -chdir=terraform/app output -raw api_url 2>/dev/null) || [[ $url != http* ]]; then
-  echo "No api_url output. Run: mise run apply app" >&2
+if ! url=$(terraform -chdir=terraform/app output -raw app_url 2>/dev/null) || [[ $url != http* ]]; then
+  echo "No app_url output. Run: mise run apply app" >&2
   exit 1
 fi
 
@@ -20,8 +20,7 @@ trap cleanup EXIT
 # request <expected status> <method> <path> [body]; leaves the response in $body
 request() {
   local expected=$1 method=$2 path=$3 response status
-  # The first call can be slow: floci downloads the Lambda image (about 200 MB).
-  local args=(-sS -m 180 -w $'\n%{http_code}' -X "$method" -H 'Content-Type: application/json')
+  local args=(-sS -m 30 -w $'\n%{http_code}' -X "$method" -H 'Content-Type: application/json')
   if (($# > 3)); then args+=(--data "$4"); fi
 
   response=$(curl "${args[@]}" "$url$path")
@@ -43,6 +42,12 @@ expect() {
   fi
 }
 
+request 200 GET /
+if [[ $body != *"<html"* ]]; then
+  echo "FAIL / did not return the web page" >&2
+  exit 1
+fi
+
 request 201 POST /items '{"name":"smoke test"}'
 id=$(jq -r '.id // empty' <<<"$body")
 expect '.name == "smoke test" and (.id | length > 0)'
@@ -59,6 +64,7 @@ id=""
 
 request 404 GET "/items/$deleted"
 request 404 DELETE "/items/$deleted"
+request 404 GET /items/not-a-uuid
 request 400 POST /items '{"name":""}'
 request 400 POST /items '["not an object"]'
 request 400 POST /items 'not json'

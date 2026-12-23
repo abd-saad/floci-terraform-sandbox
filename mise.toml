@@ -8,7 +8,7 @@ run = "docker compose up -d --wait"
 
 [tasks.down]
 description = "Stop floci (data stays in ./data)"
-run = "docker compose down"
+run = "docker compose down --timeout 60"
 
 [tasks.bootstrap]
 description = "Create the S3 bucket that holds remote state"

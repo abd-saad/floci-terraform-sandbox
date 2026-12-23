@@ -17,8 +17,34 @@ data "terraform_remote_state" "networking" {
 }
 
 locals {
-  name       = "app"
-  networking = data.terraform_remote_state.networking.outputs
+  name          = "app"
+  networking    = data.terraform_remote_state.networking.outputs
+  listener_port = 8080
+
+  database_secret_arn = aws_db_instance.this.master_user_secret[0].secret_arn
+
+  services = {
+    web = {
+      port        = 80
+      health_path = "/"
+      environment = []
+      secrets     = []
+    }
+
+    api = {
+      port        = 8000
+      health_path = "/health"
+      environment = [
+        { name = "PGHOST", value = aws_db_instance.this.address },
+        { name = "PGPORT", value = tostring(aws_db_instance.this.port) },
+        { name = "PGDATABASE", value = aws_db_instance.this.db_name },
+        { name = "PGUSER", value = aws_db_instance.this.username },
+      ]
+      secrets = [
+        { name = "PGPASSWORD", valueFrom = "${local.database_secret_arn}:password::" },
+      ]
+    }
+  }
 
   tags = {
     Terraform   = "true"

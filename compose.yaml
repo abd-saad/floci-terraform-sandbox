@@ -4,12 +4,20 @@ services:
     ports:
       # Localhost only: floci accepts any credentials and has the Docker socket.
       - "127.0.0.1:4566:4566"
+      # Load balancer listener for the app stack.
+      - "127.0.0.1:8080:8080"
     environment:
-      # Service name, so containers floci starts (such as Lambda) can reach it.
+      # Service name, so containers floci starts (such as ECS tasks) can reach it.
       FLOCI_HOSTNAME: floci
       # The default mode is "memory", which loses everything on restart.
       FLOCI_STORAGE_MODE: persistent
       FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+      # Make ECS pull from floci's ECR, as on AWS, instead of using local builds.
+      FLOCI_SERVICES_ECR_PREFER_LOCAL_IMAGES: "false"
+      # Image addresses start with plain localhost:4566, which Docker allows over HTTP.
+      FLOCI_SERVICES_ECR_URI_STYLE: path
+      # Give databases an address inside the VPC, so ECS tasks can reach them.
+      FLOCI_SERVICES_RDS_ENDPOINTS_IN_VPC: "true"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/app/data

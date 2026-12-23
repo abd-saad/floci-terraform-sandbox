@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Items</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 1rem/1.5 system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
+    form, li { display: flex; gap: .5rem; align-items: center; }
+    input, li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    input, button { font: inherit; padding: .4rem .7rem; }
+    ul { list-style: none; padding: 0; }
+    li { padding: .4rem 0; border-bottom: 1px solid #8884; }
+  </style>
+</head>
+<body>
+  <h1>Items</h1>
+  <form id="form">
+    <input id="name" aria-label="Item name" placeholder="New item" required>
+    <button>Add</button>
+  </form>
+  <p id="status" role="status">Loading…</p>
+  <ul id="items"></ul>
+
+  <script>
+    const form = document.getElementById("form");
+    const input = document.getElementById("name");
+    const list = document.getElementById("items");
+    const status = document.getElementById("status");
+
+    async function api(path, options) {
+      const response = await fetch(path, options);
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      return response.status === 204 ? null : response.json();
+    }
+
+    async function load() {
+      const { items } = await api("/items");
+      list.replaceChildren(...items.map((item) => {
+        const row = document.createElement("li");
+        const name = document.createElement("span");
+        const remove = document.createElement("button");
+        name.textContent = item.name;
+        remove.textContent = "Delete";
+        remove.setAttribute("aria-label", `Delete ${item.name}`);
+        remove.onclick = () => run(() => api(`/items/${item.id}`, { method: "DELETE" }));
+        row.append(name, remove);
+        return row;
+      }));
+      status.textContent = items.length ? "" : "No items yet.";
+    }
+
+    async function run(action) {
+      try {
+        await action();
+        await load();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      run(async () => {
+        await api("/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: input.value }),
+        });
+        form.reset();
+      });
+    };
+
+    run(async () => {});
+  </script>
+</body>
+</html>
