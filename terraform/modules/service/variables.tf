@@ -28,6 +28,12 @@ variable "execution_role_arn" {
   nullable    = false
 }
 
+variable "task_role_arn" {
+  description = "ARN of the role the containers use to call AWS. Leave it out if they don't"
+  type        = string
+  default     = null
+}
+
 variable "vpc_id" {
   description = "ID of the VPC to run in"
   type        = string

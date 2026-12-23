@@ -23,7 +23,7 @@ module "load_balancer" {
   vpc_id          = local.networking.vpc_id
   subnet_ids      = local.networking.public_subnet_ids
   listener_port   = local.listener_port
-  services        = local.services
+  services        = local.web_services
   default_service = "web"
 
   tags = {
@@ -51,11 +51,12 @@ module "service" {
   security_group_description = each.value.security_group_description
 
   cluster_arn        = aws_ecs_cluster.this.arn
-  execution_role_arn = aws_iam_role.execution.arn
+  execution_role_arn = aws_iam_role.execution[each.key].arn
+  task_role_arn      = try(aws_iam_role.task[each.key].arn, null)
   vpc_id             = local.networking.vpc_id
   subnet_ids         = local.networking.private_subnet_ids
-  port               = each.value.port
-  target_group_arn   = module.load_balancer.target_group_arns[each.key]
+  port               = try(each.value.port, null)
+  target_group_arn   = lookup(module.load_balancer.target_group_arns, each.key, null)
 
   source_dir         = "${path.root}/../../src/${each.key}"
   cpu_architecture   = var.cpu_architecture
@@ -71,11 +72,25 @@ module "service" {
     AppPurpose = each.value.purpose
   }
 
-  # ECS needs these permissions before it can start a container.
+  # The containers need these permissions before they start.
   depends_on = [
     aws_iam_role_policy.database_secret,
+    aws_iam_role_policy.queue,
     aws_iam_role_policy_attachment.execution,
   ]
+}
+
+module "job_queue" {
+  source = "../modules/job-queue"
+
+  name                       = "${local.name}-jobs"
+  visibility_timeout_seconds = 30
+  max_receive_count          = 3
+
+  tags = {
+    AppRole    = "job-queue"
+    AppPurpose = "Work for the worker"
+  }
 }
 
 module "database" {

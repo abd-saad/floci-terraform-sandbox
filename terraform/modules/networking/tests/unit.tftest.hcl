@@ -4,6 +4,14 @@ mock_provider "aws" {
   # Known IDs, so the tests can tell the subnets and route tables apart.
   override_during = plan
 
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "000000000000" }
+  }
+
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
+  }
+
   mock_data "aws_region" {
     defaults = { region = "us-east-1" }
   }
@@ -260,6 +268,20 @@ run "endpoints" {
   assert {
     condition     = aws_vpc_endpoint.s3.route_table_ids == toset([aws_route_table.private.id])
     error_message = "Only the private route table should lead to S3."
+  }
+
+  assert {
+    condition = alltrue([
+      for statement in data.aws_iam_policy_document.s3.statement :
+      statement.resources == toset(["arn:aws:s3:::prod-us-east-1-starport-layer-bucket/*"]) ||
+      anytrue([for c in statement.condition : c.variable == "aws:ResourceAccount" && c.values == tolist(["000000000000"])])
+    ])
+    error_message = "The S3 endpoint should lead only to ECR's image layers and this account's buckets."
+  }
+
+  assert {
+    condition     = aws_vpc_endpoint.s3.policy == data.aws_iam_policy_document.s3.json
+    error_message = "The S3 endpoint must use its policy."
   }
 
   assert {

@@ -5,21 +5,6 @@ moved {
 }
 
 moved {
-  from = module.app.aws_iam_role.execution
-  to   = aws_iam_role.execution
-}
-
-moved {
-  from = module.app.aws_iam_role_policy.database_secret
-  to   = aws_iam_role_policy.database_secret
-}
-
-moved {
-  from = module.app.aws_iam_role_policy_attachment.execution
-  to   = aws_iam_role_policy_attachment.execution
-}
-
-moved {
   from = module.app.aws_vpc_security_group_ingress_rule.public
   to   = aws_vpc_security_group_ingress_rule.public
 }
@@ -27,11 +12,6 @@ moved {
 moved {
   from = module.app.aws_vpc_security_group_ingress_rule.tier
   to   = aws_vpc_security_group_ingress_rule.tier
-}
-
-moved {
-  from = module.app.aws_vpc_security_group_egress_rule.all
-  to   = aws_vpc_security_group_egress_rule.all
 }
 
 moved {
@@ -127,4 +107,35 @@ moved {
 moved {
   from = module.app.aws_ecs_service.service["api"]
   to   = module.service["api"].aws_ecs_service.this
+}
+
+# The rules used to be named after the tier they lead to.
+moved {
+  from = aws_vpc_security_group_ingress_rule.tier["web"]
+  to   = aws_vpc_security_group_ingress_rule.tier["alb-to-web"]
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.tier["api"]
+  to   = aws_vpc_security_group_ingress_rule.tier["alb-to-api"]
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.tier["database"]
+  to   = aws_vpc_security_group_ingress_rule.tier["api-to-database"]
+}
+
+moved {
+  from = aws_vpc_security_group_egress_rule.tier["web"]
+  to   = aws_vpc_security_group_egress_rule.tier["alb-to-web"]
+}
+
+moved {
+  from = aws_vpc_security_group_egress_rule.tier["api"]
+  to   = aws_vpc_security_group_egress_rule.tier["alb-to-api"]
+}
+
+moved {
+  from = aws_vpc_security_group_egress_rule.tier["database"]
+  to   = aws_vpc_security_group_egress_rule.tier["api-to-database"]
 }

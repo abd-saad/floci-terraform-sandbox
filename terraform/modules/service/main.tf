@@ -66,6 +66,7 @@ resource "aws_ecs_task_definition" "this" {
   cpu                      = var.cpu_units
   memory                   = var.memory_mib
   execution_role_arn       = var.execution_role_arn
+  task_role_arn            = var.task_role_arn
 
   runtime_platform {
     operating_system_family = "LINUX"

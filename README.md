@@ -5,6 +5,8 @@ A small web app on AWS, built with Terraform and run entirely on your own machin
 account or costs money.
 
 - **A three-tier app:** a web page, an API and a PostgreSQL database, behind a load balancer.
+- **Background work:** new items go through an SQS queue to a worker. Jobs that keep failing are
+  set aside on a second queue.
 - **The AWS design you would expect:** a VPC with public, private and database subnets,
   containers on ECS Fargate, a database on RDS, and its password in Secrets Manager.
 - **Small stacks and modules:** the network and the app have separate state, and every
@@ -52,6 +54,7 @@ flowchart TB
         subgraph private [Private subnets]
             web[web: nginx on ECS Fargate]
             api[api: Python on ECS Fargate]
+            worker[worker: Python on ECS Fargate]
         end
         subgraph database [Database subnets, no internet route]
             db[(PostgreSQL on RDS)]
@@ -61,7 +64,11 @@ flowchart TB
     alb -->|everything else| web
     alb -->|/items, /items/*| api
     api -->|5432| db
-    secret[Secrets Manager] -.->|database password| api
+    api -->|adds jobs| queue[[SQS job queue]]
+    queue -->|jobs| worker
+    worker -->|5432| db
+    queue -.->|after 3 failed tries| dead[[Dead-letter queue]]
+    secret[Secrets Manager] -.->|database password| api & worker
 ```
 
 ### What happens when you add an item
@@ -69,9 +76,14 @@ flowchart TB
 1. You type a name on the page and select **Add**. The page came from the `web` service.
 2. The browser sends `POST /items` to the load balancer on port 8080.
 3. The path matches `/items`, so the load balancer passes the request to the `api` service.
-4. The API checks that the name isn't empty and saves the item in PostgreSQL. ECS gave it the
-   database password from Secrets Manager when the container started.
+4. The API checks that the name isn't empty, puts a job on the queue and saves the item as
+   `pending` in PostgreSQL. ECS gave it the database password from Secrets Manager when the
+   container started.
 5. The API answers `201`, and the page loads the list again with `GET /items`.
+6. The worker takes the job and marks the item `ready`. The page checks every second until then.
+
+The worker does nothing else yet. It stands in for slow work, such as resizing a picture. If a
+job fails three times, SQS moves it to the dead-letter queue, where it stays for 14 days.
 
 ### Routes
 
@@ -80,7 +92,7 @@ flowchart TB
 | `GET /` | Web page |
 | `POST /items` | Create an item. Needs a non-empty `name` |
 | `GET /items` | List the newest 100 items |
-| `GET /items/{id}` | Get one item |
+| `GET /items/{id}` | Get one item, with its `status`: `pending` or `ready` |
 | `DELETE /items/{id}` | Delete one item |
 
 ## Layout
@@ -100,11 +112,13 @@ stacks call.
 | [`load-balancer`](terraform/modules/load-balancer/README.md) | Load balancer that picks a service by path |
 | [`service`](terraform/modules/service/README.md) | One service on ECS, with its image |
 | [`database`](terraform/modules/database/README.md) | PostgreSQL database |
+| [`job-queue`](terraform/modules/job-queue/README.md) | Queue for background jobs, and one for jobs that keep failing |
 
 | Everything else | What it does |
 |---|---|
 | `src/web/` | The web page: one HTML file served by nginx |
 | `src/api/` | The API, in Python |
+| `src/worker/` | The worker, in Python |
 | `helpers/smoke.sh` | Tests the running app |
 | `helpers/test.sh` | Validates and tests every stack and module |
 | `helpers/docs.sh` | Updates or checks the tables in the stack and module READMEs |
@@ -149,27 +163,28 @@ Terraform rebuilds and redeploys only the services you changed.
 docker logs -f floci-floci-1 2>&1 | grep 'ecs:app-api'
 ```
 
-Use `ecs:app-web` for the web page.
+Use `ecs:app-web` for the web page, or `ecs:app-worker` for the worker.
 
 ### Add a service
 
-A service is a container behind the load balancer, such as `web` or `api`. For one called
-`orders`:
+A service is a container that keeps running. `web` and `api` are behind the load balancer, and
+`worker` isn't. For one called `orders`:
 
 1. Put its code and a `Dockerfile` in `src/orders/`.
 2. Add `orders` to `local.services` in `terraform/app/locals.tf`. The name must match the
    folder. Set:
-   - `port`, and a `health_path` that answers `200`
+   - for a service behind the load balancer, `port`, and a `health_path` that answers `200`
    - `security_group_description`, and a `purpose` for its tags
-   - `path_patterns`, the paths it serves, and a `priority` no other service uses. Without
-     them no request reaches the service, and ECS refuses to start it.
+   - with a `port`, also `path_patterns`, the paths it serves, and a `priority` no other
+     service uses. Without them no request reaches the service, and ECS refuses to start it.
 3. If it needs settings, add them to `local.environment` in the same file. Passwords go in
-   `local.secrets`, and the role in `terraform/app/iam.tf` must be allowed to read them.
-4. In `terraform/app/security.tf`, add its group to `security_group_ids`, and who connects to
-   it to `connections`. The rules for both sides come from that. Its access to AWS services
-   is added automatically.
-5. If it uses the database, add a separate pair of rules for that. `connections` allows one
-   source for each target, and the database already has `api`.
+   `local.secrets`. Its start-up role can then read the database password. Any other secret
+   needs its own permission in `terraform/app/iam.tf`.
+4. In `terraform/app/security.tf`, add its group to `security_group_ids`. Add each connection it
+   accepts or opens to `connections`, such as `orders-to-database`. The rules for both sides
+   come from that. Its access to AWS services is added automatically.
+5. If its code calls AWS, give it a role with only the actions it needs, like the ones in
+   `local.queue_actions` in `terraform/app/iam.tf`.
 6. Update `terraform/app/tests/app.tftest.hcl`, which lists every allowed connection, and add
    the new paths to `helpers/smoke.sh`.
 7. Run `mise run check`, `mise run apply app` and `mise run smoke`.
@@ -227,7 +242,7 @@ port 8080. So this is for another emulator or a real AWS account.
 |---|---|---|---|
 | Terraform tests | `mise run test` | The design is as intended: who may connect to what, where each part runs, how requests are routed | That AWS or floci accepts it |
 | Security scan | `mise run check` | Known risky settings are fixed, or skipped for a stated reason | That the app itself is secure |
-| Smoke test | `mise run smoke` | The page, API and database work together | That the network rules are right |
+| Smoke test | `mise run smoke` | The page, API, database, queue and worker work together, and a broken job is set aside | That the network rules are right |
 
 The Terraform tests matter most for the network rules. The app would work in floci even with
 a rule missing or wide open, so only these tests catch that mistake.
@@ -266,8 +281,8 @@ This code is written for a disposable sandbox. Change at least this first:
   machine can reach it, but on AWS the whole internet can, and the API has no login.
 - **App address.** The `app_url` output, which the smoke test uses, is always `localhost`.
 - **Database password.** RDS changes it every seven days, but a container only reads it when it
-  starts. Redeploy after each change, or read the secret when connecting. The API also logs in
-  as the database's main user, so create one with fewer rights.
+  starts. Redeploy after each change, or read the secret when connecting. The API and worker
+  also log in as the database's main user, so create one with fewer rights.
 - **Image registry login.** Terraform keeps it in the state, where it works for 12 hours. Limit
   who can read the state bucket.
 - **Losing data.** In `terraform/modules/database/main.tf`, turn on deletion protection, take a

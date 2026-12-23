@@ -16,26 +16,70 @@ data "aws_iam_policy_document" "database_secret" {
   }
 }
 
-# Used by ECS itself to pull images, write logs and read the database password.
-# The containers call no AWS APIs, so they have no role of their own.
+# Used by ECS itself to start each service's containers: pull the image, write logs and read
+# secrets. One role per service, so ECS can't hand a service secrets that it has no use for.
 resource "aws_iam_role" "execution" {
-  name               = "${local.name}-execution"
+  for_each = local.services
+
+  name               = "${local.name}-${each.key}-execution"
   assume_role_policy = data.aws_iam_policy_document.assume_role.json
 
   tags = {
-    Name       = "${local.name}-execution"
+    Name       = "${local.name}-${each.key}-execution"
     AppRole    = "execution-role"
-    AppPurpose = "Lets ECS start the containers"
+    AppPurpose = "Lets ECS start the ${each.key} containers"
   }
 }
 
 resource "aws_iam_role_policy_attachment" "execution" {
-  role       = aws_iam_role.execution.name
+  for_each = local.services
+
+  role       = aws_iam_role.execution[each.key].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
 resource "aws_iam_role_policy" "database_secret" {
+  for_each = local.secrets
+
   name   = "database-secret"
-  role   = aws_iam_role.execution.id
+  role   = aws_iam_role.execution[each.key].id
   policy = data.aws_iam_policy_document.database_secret.json
+}
+
+# What each container may do itself. A service that isn't listed gets no role.
+locals {
+  queue_actions = {
+    api    = ["sqs:SendMessage"]
+    worker = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"]
+  }
+}
+
+data "aws_iam_policy_document" "queue" {
+  for_each = local.queue_actions
+
+  statement {
+    actions   = each.value
+    resources = [module.job_queue.arn]
+  }
+}
+
+resource "aws_iam_role" "task" {
+  for_each = local.queue_actions
+
+  name               = "${local.name}-${each.key}"
+  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+
+  tags = {
+    Name       = "${local.name}-${each.key}"
+    AppRole    = each.key
+    AppPurpose = "What the ${each.key} containers may do in AWS"
+  }
+}
+
+resource "aws_iam_role_policy" "queue" {
+  for_each = local.queue_actions
+
+  name   = "queue"
+  role   = aws_iam_role.task[each.key].id
+  policy = data.aws_iam_policy_document.queue[each.key].json
 }

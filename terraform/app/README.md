@@ -1,17 +1,18 @@
 # app stack
 
-The three-tier app: a web page, an API and a PostgreSQL database behind a load balancer. The
-[main README](../../README.md#architecture) has a diagram.
+The app: a web page and an API behind a load balancer, a worker with its job queue, and a
+PostgreSQL database. The [main README](../../README.md#architecture) has a diagram.
 
-The stack connects three modules: [load-balancer](../modules/load-balancer/README.md),
-[service](../modules/service/README.md), used once for each service, and
-[database](../modules/database/README.md). It adds what they share:
+The stack connects four modules: [load-balancer](../modules/load-balancer/README.md),
+[service](../modules/service/README.md), used once for each service,
+[job-queue](../modules/job-queue/README.md) and [database](../modules/database/README.md). It
+adds what they share:
 
 | File | What it holds |
 |---|---|
 | `locals.tf` | The list of services, and the settings and secrets each one gets |
 | `security.tf` | Who may connect to whom |
-| `iam.tf` | The role ECS uses to pull images, write logs and read the database password |
+| `iam.tf` | The roles ECS uses to start each service, and what the containers themselves may do in AWS |
 | `main.tf` | The ECS cluster, and the calls to the modules |
 
 ## Who may connect to whom
@@ -22,11 +23,13 @@ flowchart LR
     alb -->|80| web
     alb -->|8000| api
     api -->|5432| database[(Database)]
+    worker -->|5432| database
 ```
 
 Nothing else may connect to them. The arrows are also the only connections they may open, plus
-port 443 from `web` and `api` to the VPC endpoints and S3, which ECS needs to start them. floci doesn't enforce these rules in this setup, so the tests in
-`tests/` are what checks them.
+port 443 from each service to the VPC endpoints and S3. ECS needs that to start them, and `api`
+and `worker` use it to reach the job queue. floci doesn't enforce these rules in this setup, so
+the tests in `tests/` are what checks them.
 
 ## Before you apply
 
@@ -52,7 +55,7 @@ The first apply takes a few minutes. It finishes once the containers are healthy
 mise run destroy app
 ```
 
-It also deletes the images, the logs and the load balancer. The network stays.
+It also deletes the images, the logs, the load balancer and the queues with their jobs. The network stays.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -79,5 +82,7 @@ It also deletes the images, the logs and the load balancer. The network stays.
 | ---- | ----------- |
 | <a name="output_app_url"></a> [app\_url](#output\_app\_url) | Address of the app, through the load balancer |
 | <a name="output_database_endpoint"></a> [database\_endpoint](#output\_database\_endpoint) | Database address, reachable only inside the VPC |
+| <a name="output_dead_letter_queue_url"></a> [dead\_letter\_queue\_url](#output\_dead\_letter\_queue\_url) | Address of the queue for jobs that failed three times |
 | <a name="output_images"></a> [images](#output\_images) | Deployed images in ECR |
+| <a name="output_queue_url"></a> [queue\_url](#output\_queue\_url) | Address of the job queue, as the containers see it |
 <!-- END_TF_DOCS -->

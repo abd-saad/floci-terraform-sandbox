@@ -37,4 +37,3 @@ skip-check:
   - CKV2_AWS_62 # State bucket notifications: nothing would listen
   - CKV_AWS_394 # Pinned zone IDs: only the first two zones are used
   - CKV_DOCKER_2 # Image HEALTHCHECK: ECS ignores it, and the load balancer checks health
-  - CKV_DOCKER_3 # Non-root web image: nginx starts as root, then runs workers as `nginx`

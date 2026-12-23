@@ -12,3 +12,13 @@ output "images" {
   description = "Deployed images in ECR"
   value       = { for name, service in module.service : name => service.image }
 }
+
+output "queue_url" {
+  description = "Address of the job queue, as the containers see it"
+  value       = module.job_queue.url
+}
+
+output "dead_letter_queue_url" {
+  description = "Address of the queue for jobs that failed three times"
+  value       = module.job_queue.dead_letter_url
+}

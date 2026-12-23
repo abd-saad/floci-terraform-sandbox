@@ -21,7 +21,7 @@
     <button>Add</button>
   </form>
   <p id="status" role="status">Loading…</p>
-  <ul id="items"></ul>
+  <ul id="items" tabindex="-1" aria-label="Items"></ul>
 
   <script>
     const form = document.getElementById("form");
@@ -35,28 +35,90 @@
       return response.status === 204 ? null : response.json();
     }
 
+    const rows = new Map(); // item ID -> row on the page
+    let latestLoad = 0;
+    let timer;
+
+    function createRow(item) {
+      const row = document.createElement("li");
+      const name = document.createElement("span");
+      const remove = document.createElement("button");
+      name.textContent = item.name;
+      remove.textContent = "Delete";
+      remove.setAttribute("aria-label", `Delete ${item.name}`);
+      remove.onclick = () => run(() => api(`/items/${item.id}`, { method: "DELETE" }));
+      row.append(name, remove);
+      return row;
+    }
+
+    function showPending(row, pending) {
+      const label = row.querySelector("small");
+      if (pending && !label) {
+        const added = document.createElement("small");
+        added.textContent = "pending";
+        row.lastChild.before(added);
+      } else if (!pending && label) {
+        label.remove();
+      }
+    }
+
+    // Changes only what is different, so the button in use keeps the keyboard focus.
+    function render(items) {
+      const ids = new Set(items.map((item) => item.id));
+      for (const [id, row] of rows) {
+        if (ids.has(id)) continue;
+        const focused = row.contains(document.activeElement);
+        row.remove();
+        rows.delete(id);
+        if (focused) list.focus();
+      }
+      items.forEach((item, index) => {
+        if (!rows.has(item.id)) rows.set(item.id, createRow(item));
+        const row = rows.get(item.id);
+        if (list.children[index] !== row) list.insertBefore(row, list.children[index] ?? null);
+        showPending(row, item.status !== "ready");
+      });
+    }
+
     async function load() {
-      const { items } = await api("/items");
-      list.replaceChildren(...items.map((item) => {
-        const row = document.createElement("li");
-        const name = document.createElement("span");
-        const remove = document.createElement("button");
-        name.textContent = item.name;
-        remove.textContent = "Delete";
-        remove.setAttribute("aria-label", `Delete ${item.name}`);
-        remove.onclick = () => run(() => api(`/items/${item.id}`, { method: "DELETE" }));
-        row.append(name, remove);
-        return row;
-      }));
-      status.textContent = items.length ? "" : "No items yet.";
+      clearTimeout(timer);
+      const current = ++latestLoad;
+      try {
+        const { items } = await api("/items");
+        // Skip an old answer that arrives after a newer load has started.
+        if (current === latestLoad) render(items);
+      } finally {
+        if (current === latestLoad && list.querySelector("small")) timer = setTimeout(poll, 1000);
+      }
+    }
+
+    function show(message) {
+      // Screen readers can repeat the text each time it is set.
+      if (status.textContent !== message) status.textContent = message;
+    }
+
+    function showEmpty() {
+      show(rows.size ? "" : "No items yet.");
+    }
+
+    // Runs while an item is pending. Leaves error messages from the user's own actions alone,
+    // and tries again after a failure.
+    async function poll() {
+      try {
+        await load();
+        if (!rows.size) showEmpty();
+      } catch {
+        // `load` has already set the timer for the next try.
+      }
     }
 
     async function run(action) {
       try {
         await action();
         await load();
+        showEmpty();
       } catch (error) {
-        status.textContent = error.message;
+        show(error.message);
       }
     }
 

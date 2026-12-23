@@ -42,8 +42,38 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = module.service["worker"].aws_ecr_repository.this
+    values = { repository_url = "registry.test/app" }
+  }
+
+  override_resource {
     target = module.service["api"].aws_cloudwatch_log_group.this
     values = { region = "us-east-1" }
+  }
+
+  override_resource {
+    target = module.service["worker"].aws_cloudwatch_log_group.this
+    values = { region = "us-east-1" }
+  }
+
+  override_resource {
+    target = module.service["worker"].aws_security_group.this
+    values = { id = "sg-worker" }
+  }
+
+  override_resource {
+    target = module.job_queue.aws_sqs_queue.this
+    values = { arn = "arn:aws:sqs:us-east-1:000000000000:app-jobs", url = "http://sqs/app-jobs" }
+  }
+
+  override_resource {
+    target = module.job_queue.aws_sqs_queue.dead_letter
+    values = { arn = "arn:aws:sqs:us-east-1:000000000000:app-jobs-dead-letter", url = "http://sqs/app-jobs-dead-letter" }
+  }
+
+  override_resource {
+    target = aws_iam_role.task
+    values = { arn = "arn:aws:iam::000000000000:role/app-task" }
   }
 
   override_resource {
@@ -131,17 +161,17 @@ run "network_rules" {
     error_message = "Public access must reach only the load balancer, on port 8080."
   }
 
-  # Each entry reads: tier = who may connect, and on which port.
   assert {
-    condition = {
-      for tier, rule in aws_vpc_security_group_ingress_rule.tier :
-      tier => "${rule.security_group_id} from ${coalesce(rule.referenced_security_group_id, "nobody")} on ${rule.from_port}-${rule.to_port}"
-      } == {
-      web      = "sg-web from sg-alb on 80-80"
-      api      = "sg-api from sg-alb on 8000-8000"
-      database = "sg-database from sg-api on 5432-5432"
-    }
-    error_message = "Each tier must accept traffic only from the tier before it, on its own port."
+    condition = toset([
+      for rule in aws_vpc_security_group_ingress_rule.tier :
+      "${rule.security_group_id} from ${coalesce(rule.referenced_security_group_id, "nobody")} on ${rule.from_port}-${rule.to_port}"
+      ]) == toset([
+      "sg-web from sg-alb on 80-80",
+      "sg-api from sg-alb on 8000-8000",
+      "sg-database from sg-api on 5432-5432",
+      "sg-database from sg-worker on 5432-5432",
+    ])
+    error_message = "Each tier must accept traffic only from those that need it, and the worker from nobody."
   }
 
   assert {
@@ -165,10 +195,13 @@ run "network_rules" {
       "sg-alb to sg-web on 80-80",
       "sg-alb to sg-api on 8000-8000",
       "sg-api to sg-database on 5432-5432",
+      "sg-worker to sg-database on 5432-5432",
       "sg-web to sg-endpoint on 443-443",
       "sg-api to sg-endpoint on 443-443",
+      "sg-worker to sg-endpoint on 443-443",
       "sg-web to pl-s3 on 443-443",
       "sg-api to pl-s3 on 443-443",
+      "sg-worker to pl-s3 on 443-443",
     ])
     error_message = "Each tier may connect only to what it needs, and the database to nothing."
   }
@@ -212,16 +245,25 @@ run "database_password" {
 
   # As a plain environment variable, the password would be readable in the task definition.
   assert {
-    condition = (
-      contains([for secret in local.secrets.api : secret.name], "PGPASSWORD") &&
-      !contains([for variable in local.environment.api : variable.name], "PGPASSWORD")
-    )
-    error_message = "The API must get the password as a secret, not as a plain variable."
+    condition = alltrue([
+      for name in ["api", "worker"] :
+      contains([for secret in local.secrets[name] : secret.name], "PGPASSWORD") &&
+      !contains([for variable in local.environment[name] : variable.name], "PGPASSWORD")
+    ])
+    error_message = "Services must get the password as a secret, not as a plain variable."
   }
 
   assert {
-    condition     = { for name, service in module.service : name => service.secret_names if length(service.secret_names) > 0 } == { api = ["PGPASSWORD"] }
-    error_message = "The API's container must get the database password, and no other."
+    condition = { for name, service in module.service : name => service.secret_names if length(service.secret_names) > 0 } == {
+      api    = ["PGPASSWORD"]
+      worker = ["PGPASSWORD"]
+    }
+    error_message = "The API and the worker must get the database password, and no other container."
+  }
+
+  assert {
+    condition     = keys(aws_iam_role_policy.database_secret) == ["api", "worker"]
+    error_message = "Only the start-up roles of the API and the worker may read the database password."
   }
 }
 
@@ -236,5 +278,25 @@ run "routing" {
   assert {
     condition     = module.load_balancer.default_target_group_arn == "arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/app-web/0000000000000001"
     error_message = "Every other request should go to the web page."
+  }
+}
+
+run "queue_permissions" {
+  command = plan
+
+  assert {
+    condition = { for name, policy in data.aws_iam_policy_document.queue : name => policy.statement[0].actions } == {
+      api    = toset(["sqs:SendMessage"])
+      worker = toset(["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"])
+    }
+    error_message = "The API may only add jobs, and only the worker may take them."
+  }
+
+  assert {
+    condition = alltrue([
+      for policy in data.aws_iam_policy_document.queue :
+      length(policy.statement) == 1 && policy.statement[0].resources == toset(["arn:aws:sqs:us-east-1:000000000000:app-jobs"])
+    ])
+    error_message = "Containers may use only the job queue."
   }
 }

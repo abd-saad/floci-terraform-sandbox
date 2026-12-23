@@ -232,3 +232,29 @@ run "rejects_target_group_without_port" {
 
   expect_failures = [var.target_group_arn]
 }
+
+run "no_role_by_default" {
+  command = plan
+
+  assert {
+    condition     = aws_ecs_task_definition.this.task_role_arn == null
+    error_message = "Containers must not be able to call AWS unless the caller gives them a role."
+  }
+}
+
+run "role" {
+  command = plan
+
+  variables {
+    task_role_arn = "arn:aws:iam::000000000000:role/app-web"
+  }
+
+  # The execution role can read secrets, so the containers must never get that one.
+  assert {
+    condition = (
+      aws_ecs_task_definition.this.task_role_arn == "arn:aws:iam::000000000000:role/app-web" &&
+      aws_ecs_task_definition.this.execution_role_arn == "arn:aws:iam::000000000000:role/app-execution"
+    )
+    error_message = "The containers must run with their own role, separate from the one ECS uses."
+  }
+}
