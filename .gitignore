@@ -1,0 +1,14 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tflock
+*.tfplan
+plan
+graph.png
+
+# Emulator data
+/data/
+
+# OS
+.DS_Store
