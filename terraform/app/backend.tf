@@ -1,13 +1,14 @@
+# The state key depends on the environment, so the mise tasks pass it:
+# <env>/app/terraform.tfstate
 terraform {
   backend "s3" {
     bucket       = "tfstate"
-    key          = "dev/app/terraform.tfstate"
     region       = "us-east-1"
     use_lockfile = true
 
     profile                  = "floci"
-    shared_config_files      = ["../../../_aws/conf"]
-    shared_credentials_files = ["../../../_aws/creds"]
+    shared_config_files      = ["../_aws/conf"]
+    shared_credentials_files = ["../_aws/creds"]
 
     endpoints = {
       s3 = "http://localhost:4566"

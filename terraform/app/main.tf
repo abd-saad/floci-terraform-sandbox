@@ -3,11 +3,11 @@ data "terraform_remote_state" "networking" {
 
   config = {
     bucket                      = "tfstate"
-    key                         = "dev/networking/terraform.tfstate"
+    key                         = "${var.environment}/networking/terraform.tfstate"
     region                      = "us-east-1"
     profile                     = "floci"
-    shared_config_files         = ["../../../_aws/conf"]
-    shared_credentials_files    = ["../../../_aws/creds"]
+    shared_config_files         = ["../_aws/conf"]
+    shared_credentials_files    = ["../_aws/creds"]
     endpoints                   = { s3 = "http://localhost:4566" }
     skip_credentials_validation = true
     skip_requesting_account_id  = true
@@ -17,7 +17,7 @@ data "terraform_remote_state" "networking" {
 }
 
 module "app" {
-  source = "../../../modules/app"
+  source = "../modules/app"
 
   name = "app"
   tags = {
@@ -26,7 +26,7 @@ module "app" {
   }
 
   networking    = data.terraform_remote_state.networking.outputs
-  source_dir    = "${path.root}/../../../../src"
+  source_dir    = "${path.root}/../../src"
   listener_port = var.listener_port
 
   cpu_architecture      = var.cpu_architecture

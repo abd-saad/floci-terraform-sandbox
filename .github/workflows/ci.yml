@@ -46,8 +46,9 @@ jobs:
       - run: mise run smoke
       - name: Check that a second plan has no changes
         run: |
-          for stack in bootstrap environments/dev/networking environments/dev/app; do
-            mise exec -- terraform -chdir="terraform/$stack" plan -input=false -detailed-exitcode
+          mise exec -- terraform -chdir=terraform/bootstrap plan -input=false -detailed-exitcode
+          for stack in networking app; do
+            mise exec -- terraform -chdir="terraform/$stack" plan -input=false -detailed-exitcode -var-file=envs/dev/terraform.tfvars
           done
       - name: Show floci logs
         if: failure()

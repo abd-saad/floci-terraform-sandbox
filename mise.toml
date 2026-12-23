@@ -29,36 +29,39 @@ run = [
 [tasks.plan]
 description = "Show pending changes for a stack"
 usage = """
-arg "<stack>" help="Folder name under terraform/environments/<env>/"
-flag "-e --env <env>" help="Environment" default="dev"
+arg "<stack>" help="Folder name under terraform/"
+flag "-e --env <env>" help="Folder name under the stack's envs/" default="dev"
 """
 run = [
-  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" init -input=false',
-  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" plan',
+  'test -f "terraform/${usage_stack?}/envs/${usage_env?}/terraform.tfvars" || { echo "No settings for stack ${usage_stack?} in environment ${usage_env?}" >&2; exit 1; }',
+  'terraform -chdir="terraform/${usage_stack?}" init -input=false -reconfigure -backend-config="key=${usage_env?}/${usage_stack?}/terraform.tfstate"',
+  'terraform -chdir="terraform/${usage_stack?}" plan -var-file="envs/${usage_env?}/terraform.tfvars"',
 ]
 
 [tasks.apply]
 description = "Apply a stack"
 usage = """
-arg "<stack>" help="Folder name under terraform/environments/<env>/"
-flag "-e --env <env>" help="Environment" default="dev"
+arg "<stack>" help="Folder name under terraform/"
+flag "-e --env <env>" help="Folder name under the stack's envs/" default="dev"
 """
 raw = true
 run = [
-  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" init -input=false',
-  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" apply',
+  'test -f "terraform/${usage_stack?}/envs/${usage_env?}/terraform.tfvars" || { echo "No settings for stack ${usage_stack?} in environment ${usage_env?}" >&2; exit 1; }',
+  'terraform -chdir="terraform/${usage_stack?}" init -input=false -reconfigure -backend-config="key=${usage_env?}/${usage_stack?}/terraform.tfstate"',
+  'terraform -chdir="terraform/${usage_stack?}" apply -var-file="envs/${usage_env?}/terraform.tfvars"',
 ]
 
 [tasks.destroy]
 description = "Destroy a stack"
 usage = """
-arg "<stack>" help="Folder name under terraform/environments/<env>/"
-flag "-e --env <env>" help="Environment" default="dev"
+arg "<stack>" help="Folder name under terraform/"
+flag "-e --env <env>" help="Folder name under the stack's envs/" default="dev"
 """
 raw = true
 run = [
-  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" init -input=false',
-  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" destroy',
+  'test -f "terraform/${usage_stack?}/envs/${usage_env?}/terraform.tfvars" || { echo "No settings for stack ${usage_stack?} in environment ${usage_env?}" >&2; exit 1; }',
+  'terraform -chdir="terraform/${usage_stack?}" init -input=false -reconfigure -backend-config="key=${usage_env?}/${usage_stack?}/terraform.tfstate"',
+  'terraform -chdir="terraform/${usage_stack?}" destroy -var-file="envs/${usage_env?}/terraform.tfvars"',
 ]
 
 [tasks.fmt]
