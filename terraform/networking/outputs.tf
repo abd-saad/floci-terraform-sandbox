@@ -1,29 +1,29 @@
 output "vpc_id" {
   description = "ID of the VPC"
-  value       = module.vpc.vpc_id
+  value       = module.networking.vpc_id
 }
 
 output "vpc_cidr_block" {
-  description = "CIDR block of the VPC"
-  value       = module.vpc.vpc_cidr_block
+  description = "IP range of the VPC"
+  value       = module.networking.vpc_cidr_block
 }
 
 output "public_subnet_ids" {
   description = "IDs of the public subnets"
-  value       = module.vpc.public_subnets
+  value       = module.networking.public_subnet_ids
 }
 
 output "private_subnet_ids" {
   description = "IDs of the private subnets"
-  value       = module.vpc.private_subnets
+  value       = module.networking.private_subnet_ids
 }
 
 output "database_subnet_ids" {
   description = "IDs of the database subnets"
-  value       = module.vpc.database_subnets
+  value       = module.networking.database_subnet_ids
 }
 
 output "database_subnet_group_name" {
   description = "Name of the RDS subnet group"
-  value       = module.vpc.database_subnet_group_name
+  value       = module.networking.database_subnet_group_name
 }

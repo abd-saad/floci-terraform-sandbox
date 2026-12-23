@@ -1,20 +1,28 @@
+# The rules for who may connect live in the calling stack, next to those of the other tiers.
+resource "aws_security_group" "this" {
+  name        = "${var.name}-alb"
+  description = "Load balancer: public HTTP"
+  vpc_id      = var.vpc_id
+  tags        = merge(var.tags, { Name = "${var.name}-alb" })
+}
+
 resource "aws_lb" "this" {
   name                       = var.name
   load_balancer_type         = "application"
-  subnets                    = var.networking.public_subnet_ids
-  security_groups            = [aws_security_group.tier["alb"].id]
+  subnets                    = var.subnet_ids
+  security_groups            = [aws_security_group.this.id]
   drop_invalid_header_fields = true
   tags                       = var.tags
 }
 
 resource "aws_lb_target_group" "service" {
-  for_each = local.services
+  for_each = var.services
 
   name                 = "${var.name}-${each.key}"
   port                 = each.value.port
   protocol             = "HTTP"
   target_type          = "ip"
-  vpc_id               = var.networking.vpc_id
+  vpc_id               = var.vpc_id
   deregistration_delay = 5
 
   health_check {
@@ -35,24 +43,26 @@ resource "aws_lb_listener" "http" {
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.service["web"].arn
+    target_group_arn = aws_lb_target_group.service[var.default_service].arn
   }
 
   tags = var.tags
 }
 
-resource "aws_lb_listener_rule" "api" {
+resource "aws_lb_listener_rule" "service" {
+  for_each = { for name, service in var.services : name => service if length(service.path_patterns) > 0 }
+
   listener_arn = aws_lb_listener.http.arn
-  priority     = 10
+  priority     = each.value.priority
 
   action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.service["api"].arn
+    target_group_arn = aws_lb_target_group.service[each.key].arn
   }
 
   condition {
     path_pattern {
-      values = ["/items", "/items/*"]
+      values = each.value.path_patterns
     }
   }
 

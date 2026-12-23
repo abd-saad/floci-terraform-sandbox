@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and pushes one image, unless ECR already has it. Called by
-# images.tf, which sets IMAGE, CONTEXT, PLATFORM, USERNAME and PASSWORD.
+# main.tf, which sets IMAGE, CONTEXT, PLATFORM, USERNAME and PASSWORD.
 set -euo pipefail
 
 # Talk to ECR through a throwaway Docker config. Writing the login to it directly,

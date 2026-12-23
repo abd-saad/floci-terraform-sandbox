@@ -1,14 +1,14 @@
 output "app_url" {
   description = "Address of the app, through the load balancer"
-  value       = module.app.app_url
+  value       = "http://localhost:${module.load_balancer.listener_port}"
 }
 
 output "database_endpoint" {
   description = "Database address, reachable only inside the VPC"
-  value       = module.app.database_endpoint
+  value       = module.database.endpoint
 }
 
 output "images" {
   description = "Deployed images in ECR"
-  value       = module.app.images
+  value       = { for name, service in module.service : name => service.image }
 }

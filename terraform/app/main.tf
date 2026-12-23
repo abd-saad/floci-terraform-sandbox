@@ -16,26 +16,66 @@ data "terraform_remote_state" "networking" {
   }
 }
 
-module "app" {
-  source = "../modules/app"
+module "load_balancer" {
+  source = "../modules/load-balancer"
 
-  name = "app"
-  tags = {
-    Terraform   = "true"
-    Environment = var.environment
-  }
+  name            = local.name
+  vpc_id          = local.networking.vpc_id
+  subnet_ids      = local.networking.public_subnet_ids
+  listener_port   = local.listener_port
+  services        = local.services
+  default_service = "web"
+  tags            = local.tags
+}
 
-  networking    = data.terraform_remote_state.networking.outputs
-  source_dir    = "${path.root}/../../src"
-  listener_port = var.listener_port
+resource "aws_ecs_cluster" "this" {
+  name = local.name
+  tags = local.tags
+}
 
-  cpu_architecture      = var.cpu_architecture
-  service_desired_count = var.service_desired_count
-  service_cpu           = var.service_cpu
-  service_memory        = var.service_memory
-  log_retention_days    = var.log_retention_days
+module "service" {
+  source   = "../modules/service"
+  for_each = local.services
 
-  database_engine_version    = var.database_engine_version
-  database_instance_class    = var.database_instance_class
-  database_allocated_storage = var.database_allocated_storage
+  name                       = each.key
+  app_name                   = local.name
+  security_group_description = each.value.security_group_description
+
+  cluster_arn        = aws_ecs_cluster.this.arn
+  execution_role_arn = aws_iam_role.execution.arn
+  vpc_id             = local.networking.vpc_id
+  subnet_ids         = local.networking.private_subnet_ids
+  port               = each.value.port
+  target_group_arn   = module.load_balancer.target_group_arns[each.key]
+
+  source_dir         = "${path.root}/../../src/${each.key}"
+  cpu_architecture   = var.cpu_architecture
+  cpu_units          = local.service_cpu_units
+  memory_mib         = local.service_memory_mib
+  desired_count      = var.service_desired_count
+  log_retention_days = var.log_retention_days
+  environment        = lookup(local.environment, each.key, [])
+  secrets            = lookup(local.secrets, each.key, [])
+
+  tags = local.tags
+
+  # ECS needs these permissions before it can start a container.
+  depends_on = [
+    aws_iam_role_policy.database_secret,
+    aws_iam_role_policy_attachment.execution,
+  ]
+}
+
+module "database" {
+  source = "../modules/database"
+
+  name                  = local.name
+  vpc_id                = local.networking.vpc_id
+  subnet_group_name     = local.networking.database_subnet_group_name
+  engine_version        = "16"
+  instance_class        = var.database_instance_class
+  allocated_storage_gib = var.database_allocated_storage_gib
+  database_name         = "app"
+  username              = "app"
+  tags                  = local.tags
 }

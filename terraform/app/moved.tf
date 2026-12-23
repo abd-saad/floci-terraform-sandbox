@@ -1,91 +1,130 @@
-# The app's resources used to be in this stack directly. These blocks tell Terraform they
-# moved into the module, so state from before the move isn't destroyed and recreated.
+# These resources used to be in a single module, modules/app.
 moved {
-  from = aws_lb.this
-  to   = module.app.aws_lb.this
+  from = module.app.aws_ecs_cluster.this
+  to   = aws_ecs_cluster.this
 }
 
 moved {
-  from = aws_lb_target_group.service
-  to   = module.app.aws_lb_target_group.service
+  from = module.app.aws_iam_role.execution
+  to   = aws_iam_role.execution
 }
 
 moved {
-  from = aws_lb_listener.http
-  to   = module.app.aws_lb_listener.http
+  from = module.app.aws_iam_role_policy.database_secret
+  to   = aws_iam_role_policy.database_secret
 }
 
 moved {
-  from = aws_lb_listener_rule.api
-  to   = module.app.aws_lb_listener_rule.api
+  from = module.app.aws_iam_role_policy_attachment.execution
+  to   = aws_iam_role_policy_attachment.execution
 }
 
 moved {
-  from = aws_db_instance.this
-  to   = module.app.aws_db_instance.this
+  from = module.app.aws_vpc_security_group_ingress_rule.public
+  to   = aws_vpc_security_group_ingress_rule.public
 }
 
 moved {
-  from = aws_iam_role.execution
-  to   = module.app.aws_iam_role.execution
+  from = module.app.aws_vpc_security_group_ingress_rule.tier
+  to   = aws_vpc_security_group_ingress_rule.tier
 }
 
 moved {
-  from = aws_iam_role_policy_attachment.execution
-  to   = module.app.aws_iam_role_policy_attachment.execution
+  from = module.app.aws_vpc_security_group_egress_rule.all
+  to   = aws_vpc_security_group_egress_rule.all
 }
 
 moved {
-  from = aws_iam_role_policy.database_secret
-  to   = module.app.aws_iam_role_policy.database_secret
+  from = module.app.aws_db_instance.this
+  to   = module.database.aws_db_instance.this
 }
 
 moved {
-  from = aws_cloudwatch_log_group.service
-  to   = module.app.aws_cloudwatch_log_group.service
+  from = module.app.aws_security_group.tier["database"]
+  to   = module.database.aws_security_group.this
 }
 
 moved {
-  from = aws_ecs_cluster.this
-  to   = module.app.aws_ecs_cluster.this
+  from = module.app.aws_lb.this
+  to   = module.load_balancer.aws_lb.this
 }
 
 moved {
-  from = aws_ecs_task_definition.service
-  to   = module.app.aws_ecs_task_definition.service
+  from = module.app.aws_security_group.tier["alb"]
+  to   = module.load_balancer.aws_security_group.this
 }
 
 moved {
-  from = aws_ecs_service.service
-  to   = module.app.aws_ecs_service.service
+  from = module.app.aws_lb_target_group.service
+  to   = module.load_balancer.aws_lb_target_group.service
 }
 
 moved {
-  from = aws_ecr_repository.app
-  to   = module.app.aws_ecr_repository.app
+  from = module.app.aws_lb_listener.http
+  to   = module.load_balancer.aws_lb_listener.http
 }
 
 moved {
-  from = terraform_data.image
-  to   = module.app.terraform_data.image
+  from = module.app.aws_lb_listener_rule.api
+  to   = module.load_balancer.aws_lb_listener_rule.service["api"]
 }
 
 moved {
-  from = aws_security_group.tier
-  to   = module.app.aws_security_group.tier
+  from = module.app.aws_ecr_repository.app["web"]
+  to   = module.service["web"].aws_ecr_repository.this
 }
 
 moved {
-  from = aws_vpc_security_group_ingress_rule.public
-  to   = module.app.aws_vpc_security_group_ingress_rule.public
+  from = module.app.terraform_data.image["web"]
+  to   = module.service["web"].terraform_data.image
 }
 
 moved {
-  from = aws_vpc_security_group_ingress_rule.tier
-  to   = module.app.aws_vpc_security_group_ingress_rule.tier
+  from = module.app.aws_cloudwatch_log_group.service["web"]
+  to   = module.service["web"].aws_cloudwatch_log_group.this
 }
 
 moved {
-  from = aws_vpc_security_group_egress_rule.all
-  to   = module.app.aws_vpc_security_group_egress_rule.all
+  from = module.app.aws_security_group.tier["web"]
+  to   = module.service["web"].aws_security_group.this
+}
+
+moved {
+  from = module.app.aws_ecs_task_definition.service["web"]
+  to   = module.service["web"].aws_ecs_task_definition.this
+}
+
+moved {
+  from = module.app.aws_ecs_service.service["web"]
+  to   = module.service["web"].aws_ecs_service.this
+}
+
+moved {
+  from = module.app.aws_ecr_repository.app["api"]
+  to   = module.service["api"].aws_ecr_repository.this
+}
+
+moved {
+  from = module.app.terraform_data.image["api"]
+  to   = module.service["api"].terraform_data.image
+}
+
+moved {
+  from = module.app.aws_cloudwatch_log_group.service["api"]
+  to   = module.service["api"].aws_cloudwatch_log_group.this
+}
+
+moved {
+  from = module.app.aws_security_group.tier["api"]
+  to   = module.service["api"].aws_security_group.this
+}
+
+moved {
+  from = module.app.aws_ecs_task_definition.service["api"]
+  to   = module.service["api"].aws_ecs_task_definition.this
+}
+
+moved {
+  from = module.app.aws_ecs_service.service["api"]
+  to   = module.service["api"].aws_ecs_service.this
 }
