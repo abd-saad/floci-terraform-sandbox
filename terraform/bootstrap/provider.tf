@@ -1,4 +1,6 @@
 terraform {
+  required_version = "~> 1.11.4"
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"
@@ -8,7 +10,7 @@ terraform {
 }
 
 provider "aws" {
-  profile = "floci"
+  profile                  = "floci"
   shared_config_files      = ["../_aws/conf"]
   shared_credentials_files = ["../_aws/creds"]
 

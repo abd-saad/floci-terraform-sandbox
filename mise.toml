@@ -1,0 +1,64 @@
+[tools]
+terraform = "1.11.4"
+tflint = "0.64.0"
+
+[tasks.up]
+description = "Start floci and wait until it is healthy"
+run = "docker compose up -d --wait"
+
+[tasks.down]
+description = "Stop floci (data stays in ./data)"
+run = "docker compose down"
+
+[tasks.bootstrap]
+description = "Create the S3 bucket that holds remote state"
+raw = true
+run = [
+  "terraform -chdir=terraform/bootstrap init -input=false",
+  "terraform -chdir=terraform/bootstrap apply",
+]
+
+[tasks.plan]
+description = "Show pending changes for a stack"
+usage = 'arg "<stack>" help="Folder name under terraform/"'
+run = [
+  'terraform -chdir="terraform/${usage_stack?}" init -input=false',
+  'terraform -chdir="terraform/${usage_stack?}" plan',
+]
+
+[tasks.apply]
+description = "Apply a stack"
+usage = 'arg "<stack>" help="Folder name under terraform/"'
+raw = true
+run = [
+  'terraform -chdir="terraform/${usage_stack?}" init -input=false',
+  'terraform -chdir="terraform/${usage_stack?}" apply',
+]
+
+[tasks.destroy]
+description = "Destroy a stack"
+usage = 'arg "<stack>" help="Folder name under terraform/"'
+raw = true
+run = [
+  'terraform -chdir="terraform/${usage_stack?}" init -input=false',
+  'terraform -chdir="terraform/${usage_stack?}" destroy',
+]
+
+[tasks.fmt]
+description = "Format all Terraform files"
+run = "terraform fmt -recursive terraform"
+
+[tasks.check]
+description = "Check formatting, validate every stack and lint"
+run = [
+  "terraform fmt -check -recursive terraform",
+  '''
+  for dir in terraform/*/; do
+    [ -f "$dir/provider.tf" ] || continue
+    echo "validate $dir"
+    terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+    terraform -chdir="$dir" validate
+  done
+  ''',
+  'tflint --recursive --config="$PWD/.tflint.hcl"',
+]
