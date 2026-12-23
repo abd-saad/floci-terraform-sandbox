@@ -2,6 +2,11 @@ locals {
   name          = "app"
   networking    = data.terraform_remote_state.networking.outputs
   listener_port = 8080 # compose.yaml publishes this port, so change both together
+  app_url       = "http://localhost:${local.listener_port}"
+
+  # Where browsers reach S3, because they can't use the address that the containers use. Real
+  # AWS has one address for both, so make this "" there.
+  s3_public_endpoint = "http://localhost:4566"
 
   service_cpu_units  = 256
   service_memory_mib = 512
@@ -49,10 +54,15 @@ locals {
     { name = "QUEUE_URL", value = module.job_queue.url },
   ]
 
+  attachments_environment = [
+    { name = "ATTACHMENTS_BUCKET", value = module.attachments.name },
+    { name = "S3_PUBLIC_ENDPOINT", value = local.s3_public_endpoint },
+  ]
+
   # What each container gets. Kept apart from `services`, so that the load balancer doesn't
   # have to wait for the database.
   environment = {
-    api    = concat(local.database_environment, local.queue_environment)
+    api    = concat(local.database_environment, local.queue_environment, local.attachments_environment)
     worker = concat(local.database_environment, local.queue_environment)
   }
 

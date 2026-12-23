@@ -72,6 +72,11 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = module.attachments.aws_s3_bucket.this
+    values = { arn = "arn:aws:s3:::app-attachments" }
+  }
+
+  override_resource {
     target = aws_iam_role.task
     values = { arn = "arn:aws:iam::000000000000:role/app-task" }
   }
@@ -298,5 +303,18 @@ run "queue_permissions" {
       length(policy.statement) == 1 && policy.statement[0].resources == toset(["arn:aws:sqs:us-east-1:000000000000:app-jobs"])
     ])
     error_message = "Containers may use only the job queue."
+  }
+}
+
+run "attachment_permissions" {
+  command = plan
+
+  assert {
+    condition = (
+      length(data.aws_iam_policy_document.attachments.statement) == 1 &&
+      data.aws_iam_policy_document.attachments.statement[0].actions == toset(["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]) &&
+      data.aws_iam_policy_document.attachments.statement[0].resources == toset(["arn:aws:s3:::app-attachments/*"])
+    )
+    error_message = "The API may only read, write and delete files in the attachments bucket."
   }
 }

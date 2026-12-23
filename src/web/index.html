@@ -9,9 +9,11 @@
     body { font: 1rem/1.5 system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
     form, li { display: flex; gap: .5rem; align-items: center; }
     input, li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    li span { flex-basis: 8rem; }
+    li button { max-width: 100%; overflow-wrap: anywhere; }
     input, button { font: inherit; padding: .4rem .7rem; }
     ul { list-style: none; padding: 0; }
-    li { padding: .4rem 0; border-bottom: 1px solid #8884; }
+    li { flex-wrap: wrap; padding: .4rem 0; border-bottom: 1px solid #8884; }
   </style>
 </head>
 <body>
@@ -22,12 +24,16 @@
   </form>
   <p id="status" role="status">Loading…</p>
   <ul id="items" tabindex="-1" aria-label="Items"></ul>
+  <!-- Downloads load here, so an error from S3 can't replace the page. -->
+  <iframe id="download" title="Download" hidden></iframe>
 
   <script>
     const form = document.getElementById("form");
     const input = document.getElementById("name");
     const list = document.getElementById("items");
     const status = document.getElementById("status");
+    const downloadFrame = document.getElementById("download");
+    const maxFileSize = 10 * 1024 * 1024;
 
     async function api(path, options) {
       const response = await fetch(path, options);
@@ -35,20 +41,83 @@
       return response.status === 204 ? null : response.json();
     }
 
+    function send(method, path, data) {
+      return api(path, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    }
+
     const rows = new Map(); // item ID -> row on the page
     let latestLoad = 0;
     let timer;
+    let uploading = ""; // message while a file is uploading, one at a time
+
+    // Sends the file straight to S3, then tells the API that it is there.
+    async function upload(item, file) {
+      if (uploading) throw new Error("Wait until the other file is uploaded, then try again.");
+      if (file.size === 0) throw new Error(`${file.name} is empty. Choose another file.`);
+      if (file.size > maxFileSize) {
+        throw new Error(`${file.name} is too large. The limit is 10 MiB.`);
+      }
+      uploading = `Uploading ${file.name}…`;
+      show(uploading);
+      try {
+        const path = `/items/${item.id}/attachment`;
+        const { upload_url } = await send("POST", path, { name: file.name, size: file.size });
+        const response = await fetch(upload_url, { method: "PUT", body: file }).catch(() => null);
+        if (!response?.ok) throw new Error(`Could not upload ${file.name}. Try again.`);
+        await send("PUT", path, { name: file.name });
+      } finally {
+        uploading = "";
+      }
+      return `Uploaded ${file.name}.`;
+    }
+
+    async function download(item) {
+      const { download_url } = await api(`/items/${item.id}/attachment`);
+      showIdle();
+      // A download never loads as a page, so if something does load, it is an error.
+      downloadFrame.onload = () => show("Could not download the file. Try again.");
+      downloadFrame.src = download_url;
+    }
 
     function createRow(item) {
       const row = document.createElement("li");
       const name = document.createElement("span");
+      const save = document.createElement("button");
+      const attach = document.createElement("button");
+      const file = document.createElement("input");
       const remove = document.createElement("button");
       name.textContent = item.name;
       remove.textContent = "Delete";
       remove.setAttribute("aria-label", `Delete ${item.name}`);
       remove.onclick = () => run(() => api(`/items/${item.id}`, { method: "DELETE" }));
-      row.append(name, remove);
+      save.className = "download";
+      save.onclick = () => download(item).catch((error) => show(error.message));
+      attach.className = "attach";
+      attach.onclick = () => file.click();
+      file.type = "file";
+      file.hidden = true;
+      file.onchange = () => {
+        const [chosen] = file.files;
+        file.value = ""; // so choosing the same file again also counts as a change
+        if (chosen) run(() => upload(item, chosen));
+      };
+      row.append(name, save, attach, file, remove);
       return row;
+    }
+
+    function showAttachment(row, item) {
+      const save = row.querySelector(".download");
+      const attach = row.querySelector(".attach");
+      const action = item.attachment ? "Replace file" : "Attach file";
+      save.hidden = !item.attachment;
+      save.textContent = `Download ${item.attachment}`;
+      save.setAttribute("aria-label", `Download ${item.attachment} from ${item.name}`);
+      attach.textContent = action;
+      attach.setAttribute("aria-label", `${action} for ${item.name}`);
     }
 
     function showPending(row, pending) {
@@ -56,7 +125,7 @@
       if (pending && !label) {
         const added = document.createElement("small");
         added.textContent = "pending";
-        row.lastChild.before(added);
+        row.firstChild.after(added);
       } else if (!pending && label) {
         label.remove();
       }
@@ -77,6 +146,7 @@
         const row = rows.get(item.id);
         if (list.children[index] !== row) list.insertBefore(row, list.children[index] ?? null);
         showPending(row, item.status !== "ready");
+        showAttachment(row, item);
       });
     }
 
@@ -97,8 +167,8 @@
       if (status.textContent !== message) status.textContent = message;
     }
 
-    function showEmpty() {
-      show(rows.size ? "" : "No items yet.");
+    function showIdle() {
+      show(uploading || (rows.size ? "" : "No items yet."));
     }
 
     // Runs while an item is pending. Leaves error messages from the user's own actions alone,
@@ -106,17 +176,19 @@
     async function poll() {
       try {
         await load();
-        if (!rows.size) showEmpty();
+        if (!rows.size) showIdle();
       } catch {
         // `load` has already set the timer for the next try.
       }
     }
 
+    // An action can return a message to show when it is done.
     async function run(action) {
       try {
-        await action();
+        const message = await action();
         await load();
-        showEmpty();
+        if (message) show(message);
+        else showIdle();
       } catch (error) {
         show(error.message);
       }
@@ -125,11 +197,7 @@
     form.onsubmit = (event) => {
       event.preventDefault();
       run(async () => {
-        await api("/items", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: input.value }),
-        });
+        await send("POST", "/items", { name: input.value });
         form.reset();
       });
     };

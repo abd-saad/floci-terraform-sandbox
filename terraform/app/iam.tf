@@ -83,3 +83,17 @@ resource "aws_iam_role_policy" "queue" {
   role   = aws_iam_role.task[each.key].id
   policy = data.aws_iam_policy_document.queue[each.key].json
 }
+
+# The links it signs work only for what the API itself may do.
+data "aws_iam_policy_document" "attachments" {
+  statement {
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${module.attachments.arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "attachments" {
+  name   = "attachments"
+  role   = aws_iam_role.task["api"].id
+  policy = data.aws_iam_policy_document.attachments.json
+}

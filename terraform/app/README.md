@@ -1,12 +1,13 @@
 # app stack
 
-The app: a web page and an API behind a load balancer, a worker with its job queue, and a
-PostgreSQL database. The [main README](../../README.md#architecture) has a diagram.
+The app: a web page and an API behind a load balancer, a worker with its job queue, a bucket
+for files, and a PostgreSQL database. The [main README](../../README.md#architecture) has a diagram.
 
-The stack connects five modules: [load-balancer](../modules/load-balancer/README.md),
+The stack connects six modules: [load-balancer](../modules/load-balancer/README.md),
 [service](../modules/service/README.md), used once for each service,
-[job-queue](../modules/job-queue/README.md), [alerts](../modules/alerts/README.md) and
-[database](../modules/database/README.md). It adds what they share:
+[job-queue](../modules/job-queue/README.md), [alerts](../modules/alerts/README.md),
+[attachments](../modules/attachments/README.md) and [database](../modules/database/README.md).
+It adds what they share:
 
 | File | What it holds |
 |---|---|
@@ -49,7 +50,8 @@ The first apply takes a few minutes. It finishes once the containers are healthy
 
 ## Destroy
 
-> **Warning:** this deletes the database and its data. No final snapshot is taken.
+> **Warning:** this deletes the database, its data and all attached files. No final snapshot is
+> taken.
 
 ```sh
 mise run destroy app

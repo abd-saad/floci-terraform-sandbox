@@ -75,6 +75,7 @@ module "service" {
   # The containers need these permissions before they start.
   depends_on = [
     aws_iam_role_policy.database_secret,
+    aws_iam_role_policy.attachments,
     aws_iam_role_policy.queue,
     aws_iam_role_policy_attachment.execution,
   ]
@@ -102,6 +103,18 @@ module "job_queue" {
   tags = {
     AppRole    = "job-queue"
     AppPurpose = "Work for the worker"
+  }
+}
+
+module "attachments" {
+  source = "../modules/attachments"
+
+  name            = "${local.name}-attachments"
+  allowed_origins = [local.app_url]
+
+  tags = {
+    AppRole    = "attachments"
+    AppPurpose = "Files that people attach to items"
   }
 }
 

@@ -30,10 +30,10 @@ skip-check:
   - CKV_AWS_338 # One year of logs: a week is enough here
   - CKV_AWS_158 # Customer-managed key for logs: the default encryption is enough
   - CKV_AWS_136 # Customer-managed key for images: same reason
-  - CKV_AWS_145 # Customer-managed key for the state bucket: same reason
-  - CKV_AWS_18 # State bucket access logs: only this machine uses the bucket
-  - CKV_AWS_144 # State bucket replication: the state is as disposable as the sandbox
+  - CKV_AWS_145 # Customer-managed key for the buckets: same reason
+  - CKV_AWS_18 # Bucket access logs: only this machine uses the buckets
+  - CKV_AWS_144 # Bucket replication: the state and files are as disposable as the sandbox
   - CKV2_AWS_61 # State bucket lifecycle rules: old versions take little space
-  - CKV2_AWS_62 # State bucket notifications: nothing would listen
+  - CKV2_AWS_62 # Bucket notifications: nothing would listen
   - CKV_AWS_394 # Pinned zone IDs: only the first two zones are used
   - CKV_DOCKER_2 # Image HEALTHCHECK: ECS ignores it, and the load balancer checks health

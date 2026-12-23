@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end test of the app: page, API, database, job queue, worker and alerts.
-# Takes one to three minutes, because the alarm is only checked once a minute.
+# End-to-end test of the app: page, API, database, job queue, worker, alerts and
+# file storage.
+# It takes one to three minutes, because the alarm is only checked once a minute.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -23,12 +24,15 @@ alerts_queue_url=$(output alerts_queue_url)
 alarm_name=$(output dead_letter_alarm_name)
 
 id=""
+files=""
 cleanup() {
+  if [[ -n $files ]]; then rm -rf "$files"; fi
   if [[ -n $id ]]; then
     curl -s -m 30 -o /dev/null -X DELETE "$url/items/$id" || true
   fi
 }
 trap cleanup EXIT
+files=$(mktemp -d)
 
 # request <expected status> <method> <path> [body]; leaves the response in $body
 request() {
@@ -53,6 +57,18 @@ expect() {
     echo "FAIL response did not match '$1': $body" >&2
     exit 1
   fi
+}
+
+# transfer <expected status> <description> <link> [curl args...]; uses a link to S3
+transfer() {
+  local expected=$1 description=$2 link=$3 status
+  shift 3
+  status=$(curl -sS -m 30 -o "$files/response" -w '%{http_code}' "$@" "$link")
+  if [[ ! $status =~ ^($expected)$ ]]; then
+    echo "FAIL $description: expected $expected, got $status: $(LC_ALL=C tr -cd '[:print:]' <"$files/response" | head -c 500)" >&2
+    exit 1
+  fi
+  echo "ok   $description -> $status"
 }
 
 # aws_api <service> <action> <parameters as JSON>; leaves the response in $body
@@ -89,7 +105,7 @@ fi
 
 request 201 POST /items '{"name":"smoke test"}'
 id=$(jq -r '.id // empty' <<<"$body")
-expect '.name == "smoke test" and (.id | length > 0)'
+expect '.name == "smoke test" and .attachment == null and (.id | length > 0)'
 
 request 200 GET "/items/$id"
 # shellcheck disable=SC2016 # $id is a jq variable
@@ -111,9 +127,42 @@ request 200 GET /items
 # shellcheck disable=SC2016 # $id is a jq variable
 expect 'any(.items[]; .id == $id)' --arg id "$id"
 
+# One file per item, sent straight to S3 and back. The name needs careful encoding.
+name='smoke "tést".bin'
+head -c 2000 /dev/urandom >"$files/sent"
+upload=$(jq -n --arg name "$name" '{name: $name, size: 2000}')
+attachment="/items/$id/attachment"
+
+request 404 GET "$attachment"
+request 400 POST "$attachment" "$(jq '.size = 0' <<<"$upload")"
+request 400 POST "$attachment" "$(jq '.size = 10 * 1024 * 1024 + 1' <<<"$upload")"
+request 200 POST "$attachment" "$upload"
+upload_url=$(jq -r '.upload_url' <<<"$body")
+request 409 PUT "$attachment" "$upload"
+
+transfer 200 "upload the file" "$upload_url" --upload-file "$files/sent"
+request 200 PUT "$attachment" "$upload"
+# shellcheck disable=SC2016 # $name is a jq variable
+expect '.attachment == $name' --arg name "$name"
+
+request 200 GET "$attachment"
+download_url=$(jq -r '.download_url' <<<"$body")
+transfer 200 "download the file" "$download_url" --dump-header "$files/headers"
+if ! cmp "$files/sent" "$files/response"; then
+  echo "FAIL the downloaded file is not the one that was uploaded" >&2
+  exit 1
+fi
+if ! grep -qiF "content-disposition: attachment; filename*=UTF-8''smoke%20%22t%C3%A9st%22.bin" "$files/headers"; then
+  echo "FAIL the download does not have the file's name: $(cat "$files/headers")" >&2
+  exit 1
+fi
+
 request 204 DELETE "/items/$id"
 deleted=$id
 id=""
+
+# S3 answers 403 or 404 for a missing file, depending on the permissions of the signer.
+transfer "403|404" "download the deleted file" "$download_url"
 
 request 404 GET "/items/$deleted"
 request 404 DELETE "/items/$deleted"

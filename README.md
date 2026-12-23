@@ -7,6 +7,8 @@ account or costs money.
 - **A three-tier app:** a web page, an API and a PostgreSQL database, behind a load balancer.
 - **Background work:** new items go through an SQS queue to a worker. Jobs that keep failing are
   set aside on a second queue, and an alarm reports them.
+- **File attachments:** the browser sends files straight to a private S3 bucket and back, with
+  links that work for five minutes.
 - **The AWS design you would expect:** a VPC with public, private and database subnets,
   containers on ECS Fargate, a database on RDS, and its password in Secrets Manager.
 - **Small stacks and modules:** the network and the app have separate state, and every
@@ -68,6 +70,8 @@ flowchart TB
     queue -->|jobs| worker
     worker -->|5432| db
     queue -.->|after 3 failed tries| dead[[Dead-letter queue]]
+    browser <-->|files, with short-lived links| files[(S3 attachments)]
+    api -->|signs links, deletes files| files
     dead -.->|alarm| alerts[[SNS topic and alerts queue]]
     secret[Secrets Manager] -.->|database password| api & worker
 ```
@@ -87,6 +91,16 @@ The worker does nothing else yet. It stands in for slow work, such as resizing a
 job fails three times, SQS moves it to the dead-letter queue, where it stays for 14 days. Within about a minute, an
 alarm sends an alert to an SNS topic, which passes it on to a queue.
 
+### What happens when you attach a file
+
+1. The page asks the API for an upload link. The API signs one that works for five minutes, for
+   that item and that file size only.
+2. The browser sends the file straight to S3, without going through the API.
+3. The page tells the API, which checks that the file is there and saves its name.
+
+Downloads work the same way. Each item has at most one file, of up to 10 MiB. Deleting the item
+deletes its file, but S3 keeps old versions for 30 days.
+
 ### Routes
 
 | Route | Result |
@@ -95,7 +109,10 @@ alarm sends an alert to an SNS topic, which passes it on to a queue.
 | `POST /items` | Create an item. Needs a non-empty `name` |
 | `GET /items` | List the newest 100 items |
 | `GET /items/{id}` | Get one item, with its `status`: `pending` or `ready` |
-| `DELETE /items/{id}` | Delete one item |
+| `DELETE /items/{id}` | Delete one item and its file |
+| `POST /items/{id}/attachment` | Get a link to upload a file. Needs its `name` and `size` |
+| `PUT /items/{id}/attachment` | Save the file's `name` after the upload |
+| `GET /items/{id}/attachment` | Get a link to download the file |
 
 ## Layout
 
@@ -115,6 +132,7 @@ stacks call.
 | [`service`](terraform/modules/service/README.md) | One service on ECS, with its image |
 | [`database`](terraform/modules/database/README.md) | PostgreSQL database |
 | [`job-queue`](terraform/modules/job-queue/README.md) | Queue for background jobs, one for jobs that keep failing, and its alarm |
+| [`attachments`](terraform/modules/attachments/README.md) | Private bucket for files that people attach |
 | [`alerts`](terraform/modules/alerts/README.md) | Topic for alerts, and a queue that keeps them |
 
 | Everything else | What it does |
@@ -256,7 +274,7 @@ port 8080. So this is for another emulator or a real AWS account.
 |---|---|---|---|
 | Terraform tests | `mise run test` | The design is as intended: who may connect to what, where each part runs, how requests are routed | That AWS or floci accepts it |
 | Security scan | `mise run check` | Known risky settings are fixed, or skipped for a stated reason | That the app itself is secure |
-| Smoke test | `mise run smoke` | The page, API, database, queue and worker work together, and a broken job is set aside and raises an alert | That the network rules are right |
+| Smoke test | `mise run smoke` | The page, API, database, queue, worker and file storage work together, and a broken job is set aside and raises an alert | That the network rules are right |
 
 The Terraform tests matter most for the network rules. The app would work in floci even with
 a rule missing or wide open, so only these tests catch that mistake.
@@ -286,6 +304,10 @@ This code is written for a disposable sandbox. Change at least this first:
   - the `terraform_remote_state` block in `terraform/app/main.tf`
 
   Remove the `skip_*` and path-style settings too. Never commit real credentials.
+- **Links to files.** They point at floci. Set `s3_public_endpoint` in `terraform/app/locals.tf` to
+  `""`.
+- **Attachments.** Bucket names are shared by everyone on AWS, so `app-attachments` is probably
+  taken. Change it in `terraform/app/main.tf`. Destroying the app also deletes all files.
 - **State bucket name.** `tfstate` must be a name nobody else on AWS uses. Change it in
   `terraform/bootstrap/variables.tf`, both `backend.tf` files and the
   `terraform_remote_state` block.
@@ -324,7 +346,7 @@ This code is written for a disposable sandbox. Change at least this first:
 
 ### Start over
 
-> **Warning:** destroying `app` deletes the database and its data. The steps below delete
+> **Warning:** destroying `app` deletes the database, its data and all attached files. The steps below delete
 > everything in the emulator: the database, the images and the Terraform state.
 
 ```sh
