@@ -102,7 +102,8 @@ alarm sends an alert to an SNS topic, which passes it on to a queue.
 3. The page tells the API, which checks that the file is there and saves its name.
 
 Downloads work the same way. Each item has at most one file, of up to 10 MiB. Deleting the item
-deletes its file, but S3 keeps old versions for 30 days.
+deletes its file, but S3 keeps old versions for 30 days. If an upload finishes after its item was
+deleted and the page is already closed, that file stays in the bucket.
 
 ### Routes
 
@@ -217,12 +218,21 @@ A service is a container that keeps running. `web` and `api` are behind the load
    needs its own permission in `terraform/app/iam.tf`.
 4. In `terraform/app/security.tf`, add its group to `security_group_ids`. Add each connection it
    accepts or opens to `connections`, such as `orders-to-database`. The rules for both sides
-   come from that. Its access to AWS services is added automatically.
-5. If its code calls AWS, give it a role with only the actions it needs, like the ones in
-   `local.queue_actions` in `terraform/app/iam.tf`.
-6. Update `terraform/app/tests/app.tftest.hcl`, which lists every allowed connection, and add
-   the new paths to `helpers/smoke.sh`.
-7. Run `mise run check`, `mise run apply app` and `mise run smoke`.
+   come from that. Its way to S3 and to the services in `interface_endpoints` in
+   `terraform/networking/main.tf` is added automatically. If it needs another AWS service, add
+   that there first and run `mise run apply networking`.
+5. If its code calls AWS, add it to `local.task_roles` in `terraform/app/iam.tf`, and allow only
+   the actions it needs:
+   - for the job queue, in `local.queue_actions`
+   - for anything else, with a policy like `attachments`. Add that policy to `depends_on` of
+     `module "service"` in `terraform/app/main.tf` too.
+6. Update `terraform/app/tests/app.tftest.hcl`:
+   - Copy the `override_resource` blocks of a similar service: security group, ECR repository, log
+     group, target group and roles. If one is missing, the tests fail with "Unknown condition
+     value".
+   - Add the service to the expected connections, roles, passwords, paths and queue permissions.
+7. Add its paths to `helpers/smoke.sh`.
+8. Run `mise run check`, `mise run apply app` and `mise run smoke`.
 
 ### Add a module
 

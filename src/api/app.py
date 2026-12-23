@@ -19,6 +19,8 @@ from flask import Flask, request
 from psycopg.rows import dict_row
 
 app = Flask(__name__)
+# Every request body is a small piece of JSON. Files go straight to S3.
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
 QUEUE_URL = os.environ["QUEUE_URL"]
 ATTACHMENTS_BUCKET = os.environ["ATTACHMENTS_BUCKET"]
@@ -100,7 +102,7 @@ def read_body():
     return data if isinstance(data, dict) else {}
 
 
-def is_file_name(name):
+def is_name(name):
     # No control characters (Cc), and no half characters (Cs), which can't be saved.
     return (
         isinstance(name, str)
@@ -137,8 +139,8 @@ def health():
 @app.post("/items")
 def create_item():
     name = read_body().get("name")
-    if not isinstance(name, str) or not name.strip():
-        return {"message": "Body must be JSON with a non-empty 'name'"}, 400
+    if not is_name(name):
+        return {"message": "'name' must be text of at most 255 characters"}, 400
 
     item = {"id": uuid.uuid4(), "name": name, "status": "pending", "attachment": None}
     try:
@@ -191,7 +193,7 @@ def delete_item(item_id):
 def create_upload_link(item_id):
     body = read_body()
     size = body.get("size")
-    if not is_file_name(body.get("name")):
+    if not is_name(body.get("name")):
         return {"message": "'name' must be a file name of at most 255 characters"}, 400
     # `type`, because True is also an int.
     if type(size) is not int or not 1 <= size <= MAX_ATTACHMENT_BYTES:
@@ -213,7 +215,7 @@ def create_upload_link(item_id):
 @app.put("/items/<uuid:item_id>/attachment")
 def save_attachment(item_id):
     name = read_body().get("name")
-    if not is_file_name(name):
+    if not is_name(name):
         return {"message": "'name' must be a file name of at most 255 characters"}, 400
 
     with connect() as db:
@@ -225,6 +227,8 @@ def save_attachment(item_id):
             (name, item_id),
         ).fetchone()
         if not item:
+            # The item was deleted during the upload, so nothing else would remove the file.
+            s3.delete_object(Bucket=ATTACHMENTS_BUCKET, Key=str(item_id))
             return {"message": "Item not found"}, 404
         # After the update, which makes a delete of the same item wait.
         if not is_uploaded(item_id):

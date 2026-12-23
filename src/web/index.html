@@ -9,7 +9,7 @@
     body { font: 1rem/1.5 system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
     form, li { display: flex; gap: .5rem; align-items: center; }
     input, li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    li span { flex-basis: 8rem; }
+    li span { flex-basis: 100%; } /* The buttons go on a line of their own. */
     li button { max-width: 100%; overflow-wrap: anywhere; }
     input, button { font: inherit; padding: .4rem .7rem; }
     ul { list-style: none; padding: 0; }
@@ -19,7 +19,7 @@
 <body>
   <h1>Items</h1>
   <form id="form">
-    <input id="name" aria-label="Item name" placeholder="New item" required>
+    <input id="name" aria-label="Item name" placeholder="New item" maxlength="255" required>
     <button>Add</button>
   </form>
   <p id="status" role="status">Loading…</p>

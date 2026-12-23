@@ -44,3 +44,13 @@ output "secret_names" {
     for secret in try(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].secrets, []) : secret.name
   ]
 }
+
+output "execution_role_arn" {
+  description = "ARN of the role ECS uses to start the containers"
+  value       = aws_ecs_task_definition.this.execution_role_arn
+}
+
+output "task_role_arn" {
+  description = "ARN of the role the containers use themselves, or null if they have none"
+  value       = aws_ecs_task_definition.this.task_role_arn
+}

@@ -92,6 +92,7 @@ module "web" {
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_execution_role_arn"></a> [execution\_role\_arn](#output\_execution\_role\_arn) | ARN of the role ECS uses to start the containers |
 | <a name="output_image"></a> [image](#output\_image) | Address of the deployed image in ECR |
 | <a name="output_log_group_name"></a> [log\_group\_name](#output\_log\_group\_name) | Name of the log group the containers write to |
 | <a name="output_repository_url"></a> [repository\_url](#output\_repository\_url) | Address of the ECR repository, without a tag |
@@ -100,4 +101,5 @@ module "web" {
 | <a name="output_service_name"></a> [service\_name](#output\_service\_name) | Name of the ECS service |
 | <a name="output_subnet_ids"></a> [subnet\_ids](#output\_subnet\_ids) | IDs of the subnets the containers run in |
 | <a name="output_task_definition_arn"></a> [task\_definition\_arn](#output\_task\_definition\_arn) | ARN of the task definition revision the service runs |
+| <a name="output_task_role_arn"></a> [task\_role\_arn](#output\_task\_role\_arn) | ARN of the role the containers use themselves, or null if they have none |
 <!-- END_TF_DOCS -->

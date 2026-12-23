@@ -179,12 +179,39 @@ id=""
 # S3 answers 403 or 404 for a missing file, depending on the permissions of the signer.
 transfer "403|404" "download the deleted file" "$download_url"
 
+# An upload that ends after the item was deleted must not leave its file behind.
+transfer 200 "upload to the deleted item" "$upload_url" --upload-file "$files/sent"
+request 404 PUT "/items/$deleted/attachment" "$upload"
+transfer "403|404" "download the late file" "$download_url"
+
 request 404 GET "/items/$deleted"
 request 404 DELETE "/items/$deleted"
 request 404 GET /items/not-a-uuid
 request 400 POST /items '{"name":""}'
 request 400 POST /items '["not an object"]'
 request 400 POST /items 'not json'
+request 400 POST /items "$(jq -n '{name: ("x" * 256)}')"
+request 413 POST /items "$(jq -n '{name: ("x" * 70000)}')"
+
+job="smoke test: not a job"
+
+# Deletes this test's broken jobs from the dead-letter queue, and no others. Leaves their IDs
+# in $taken.
+take_broken_jobs() {
+  local messages message
+  taken=""
+  sqs ReceiveMessage "$(receive "$dead_letter_queue_url")"
+  messages=$(jq -c --arg job "$job" '.Messages[]? | select(.Body == $job)' <<<"$body")
+  while IFS= read -r message; do
+    if [[ -z $message ]]; then continue; fi
+    taken+="$(jq -r '.MessageId' <<<"$message") "
+    sqs DeleteMessage "$(jq --arg url "$dead_letter_queue_url" \
+      '{QueueUrl: $url, ReceiptHandle}' <<<"$message")"
+  done <<<"$messages"
+}
+
+# A run that was stopped halfway leaves its job behind, which would keep the alarm on.
+take_broken_jobs
 
 # The alarm only sends an alert when it goes off, so it has to be quiet first. It can still be
 # on from an earlier run.
@@ -201,7 +228,6 @@ done
 
 # A job that can't be done has to end up on the dead-letter queue, and raise an alert.
 started=$(date -u +%Y-%m-%dT%H:%M:%S)
-job="smoke test: not a job"
 sqs SendMessage "$(jq -n --arg url "$queue_url" --arg job "$job" '{QueueUrl: $url, MessageBody: $job}')"
 message_id=$(jq -r '.MessageId' <<<"$body")
 
@@ -230,16 +256,8 @@ while [[ -z $found ]]; do
     echo "FAIL the broken job is not on the dead-letter queue after 60 seconds" >&2
     exit 1
   fi
-  sqs ReceiveMessage "$(receive "$dead_letter_queue_url")"
-
-  # Delete only this test's messages, including any that a failed run left behind.
-  messages=$(jq -c --arg job "$job" '.Messages[]? | select(.Body == $job)' <<<"$body")
-  while IFS= read -r message; do
-    if [[ -z $message ]]; then continue; fi
-    if [[ $(jq -r '.MessageId' <<<"$message") == "$message_id" ]]; then found=yes; fi
-    sqs DeleteMessage "$(jq --arg url "$dead_letter_queue_url" \
-      '{QueueUrl: $url, ReceiptHandle}' <<<"$message")"
-  done <<<"$messages"
+  take_broken_jobs
+  if [[ $taken == *"$message_id"* ]]; then found=yes; fi
 done
 echo "ok   the broken job reached the dead-letter queue"
 

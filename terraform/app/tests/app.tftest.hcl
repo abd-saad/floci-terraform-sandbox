@@ -77,8 +77,13 @@ mock_provider "aws" {
   }
 
   override_resource {
-    target = aws_iam_role.task
-    values = { arn = "arn:aws:iam::000000000000:role/app-task" }
+    target = aws_iam_role.task["api"]
+    values = { arn = "arn:aws:iam::000000000000:role/app-api", id = "app-api" }
+  }
+
+  override_resource {
+    target = aws_iam_role.task["worker"]
+    values = { arn = "arn:aws:iam::000000000000:role/app-worker", id = "app-worker" }
   }
 
   override_resource {
@@ -107,8 +112,18 @@ mock_provider "aws" {
   }
 
   override_resource {
-    target = aws_iam_role.execution
-    values = { arn = "arn:aws:iam::000000000000:role/app-execution" }
+    target = aws_iam_role.execution["web"]
+    values = { arn = "arn:aws:iam::000000000000:role/app-web-execution", id = "app-web-execution" }
+  }
+
+  override_resource {
+    target = aws_iam_role.execution["api"]
+    values = { arn = "arn:aws:iam::000000000000:role/app-api-execution", id = "app-api-execution" }
+  }
+
+  override_resource {
+    target = aws_iam_role.execution["worker"]
+    values = { arn = "arn:aws:iam::000000000000:role/app-worker-execution", id = "app-worker-execution" }
   }
 
   override_resource {
@@ -263,11 +278,6 @@ run "database_password" {
     }
     error_message = "The API and the worker must get the database password, and no other container."
   }
-
-  assert {
-    condition     = keys(aws_iam_role_policy.database_secret) == ["api", "worker"]
-    error_message = "Only the start-up roles of the API and the worker may read the database password."
-  }
 }
 
 run "routing" {
@@ -281,6 +291,58 @@ run "routing" {
   assert {
     condition     = module.load_balancer.default_target_group_arn == "arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/app-web/0000000000000001"
     error_message = "Every other request should go to the web page."
+  }
+}
+
+# floci doesn't check permissions, so a service with the wrong role would still work there.
+run "roles" {
+  command = plan
+
+  assert {
+    condition = { for name, service in module.service : name => service.execution_role_arn } == {
+      web    = "arn:aws:iam::000000000000:role/app-web-execution"
+      api    = "arn:aws:iam::000000000000:role/app-api-execution"
+      worker = "arn:aws:iam::000000000000:role/app-worker-execution"
+    }
+    error_message = "Each service must start with its own role."
+  }
+
+  assert {
+    condition = { for name, service in module.service : name => service.task_role_arn if service.task_role_arn != null } == {
+      api    = "arn:aws:iam::000000000000:role/app-api"
+      worker = "arn:aws:iam::000000000000:role/app-worker"
+    }
+    error_message = "The API and the worker must each run with their own role, and the web page with none."
+  }
+
+  assert {
+    condition = { for name, attachment in aws_iam_role_policy_attachment.execution : name => attachment.role } == {
+      web    = "app-web-execution"
+      api    = "app-api-execution"
+      worker = "app-worker-execution"
+    }
+    error_message = "Every start-up role must be allowed to pull images and write logs."
+  }
+
+  assert {
+    condition = { for name, policy in aws_iam_role_policy.database_secret : name => policy.role } == {
+      api    = "app-api-execution"
+      worker = "app-worker-execution"
+    }
+    error_message = "Only the start-up roles of the API and the worker may read the database password."
+  }
+
+  assert {
+    condition = { for name, policy in aws_iam_role_policy.queue : name => policy.role } == {
+      api    = "app-api"
+      worker = "app-worker"
+    }
+    error_message = "Each service must get its own queue permissions."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy.attachments.role == "app-api"
+    error_message = "Only the API may use the attachments."
   }
 }
 

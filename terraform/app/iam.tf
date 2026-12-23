@@ -46,8 +46,11 @@ resource "aws_iam_role_policy" "database_secret" {
   policy = data.aws_iam_policy_document.database_secret.json
 }
 
-# What each container may do itself. A service that isn't listed gets no role.
+# What each container may do itself.
 locals {
+  # Services whose code calls AWS. The others get no role.
+  task_roles = toset(["api", "worker"])
+
   queue_actions = {
     api    = ["sqs:SendMessage"]
     worker = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"]
@@ -64,7 +67,7 @@ data "aws_iam_policy_document" "queue" {
 }
 
 resource "aws_iam_role" "task" {
-  for_each = local.queue_actions
+  for_each = local.task_roles
 
   name               = "${local.name}-${each.key}"
   assume_role_policy = data.aws_iam_policy_document.assume_role.json

@@ -27,6 +27,22 @@ sqs = boto3.client(
 )
 
 
+def connect():
+    # Host, user, password and database come from the PG* environment variables.
+    return psycopg.connect(connect_timeout=5)
+
+
+def wait_for_database():
+    # Without this, a short outage would use up every try of a job that is fine.
+    while True:
+        try:
+            connect().close()
+            return
+        except psycopg.OperationalError as error:
+            print(f"Database not ready: {error}")
+            time.sleep(RETRY_SECONDS)
+
+
 def receive_job():
     response = sqs.receive_message(
         QueueUrl=QUEUE_URL,
@@ -39,8 +55,7 @@ def receive_job():
 
 
 def mark_ready(item_id):
-    # Host, user, password and database come from the PG* environment variables.
-    with psycopg.connect(connect_timeout=5) as db:
+    with connect() as db:
         updated = db.execute(
             "UPDATE items SET status = 'ready' WHERE id = %s", (item_id,)
         ).rowcount
@@ -84,6 +99,7 @@ def main():
     print("Waiting for jobs")
 
     while True:
+        wait_for_database()
         try:
             job = receive_job()
         except Exception as error:
