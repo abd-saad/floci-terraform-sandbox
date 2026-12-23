@@ -81,3 +81,17 @@ run "routing" {
     error_message = "The database subnets must have no route to the internet."
   }
 }
+
+run "rejects_invalid_values" {
+  command = plan
+
+  variables {
+    vpc_cidr_block          = "10.0.0.0/24"
+    availability_zone_count = 1
+  }
+
+  expect_failures = [
+    var.vpc_cidr_block,
+    var.availability_zone_count,
+  ]
+}

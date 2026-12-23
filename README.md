@@ -36,16 +36,21 @@ Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
 | `mise.toml` | Tool versions and tasks |
 | `terraform/_aws/` | `floci` AWS profile. The `test`/`test` credentials are dummies |
 | `terraform/bootstrap/` | S3 bucket for remote state. Keeps its own state locally |
-| `terraform/networking/` | VPC, public and private and database subnets in two AZs, one NAT gateway |
-| `terraform/app/` | Three-tier app: load balancer, ECS services and PostgreSQL. Needs `networking` |
-| `terraform/app/src/` | Source and Dockerfile for the `web` and `api` images |
-| `scripts/push-image.sh` | Builds an image and pushes it to floci's ECR. Terraform runs it |
+| `terraform/environments/dev/` | The `dev` environment: one folder per stack, with its settings in `terraform.tfvars` |
+| `terraform/environments/dev/networking/` | VPC, public and private and database subnets in two AZs, one NAT gateway |
+| `terraform/environments/dev/app/` | Calls the `app` module. Needs `networking` |
+| `terraform/modules/app/` | Three-tier app: load balancer, ECS services and PostgreSQL. [Details](terraform/modules/app/README.md) |
+| `src/` | Source and Dockerfile for the `web` and `api` images |
 | `scripts/prune-interfaces.sh` | Removes network interfaces left by a crash. `mise run up` runs it |
-| `terraform/*/tests/` | Tests for each stack, against a mocked AWS |
-| `scripts/test.sh` | Validates and tests every stack |
+| `tests/` in a stack or module | Its tests, against a mocked AWS |
+| `scripts/test.sh` | Validates and tests every stack and module |
 | `scripts/smoke.sh` | End-to-end test of the app |
 | `.checkov.yaml` | Security scan settings, with a reason for every skipped rule |
 | `.github/workflows/ci.yml` | CI: all checks, plus a full build and test in floci |
+
+Each stack and module uses the same files: `main.tf`, `variables.tf`, `outputs.tf` and
+`versions.tf`. Stacks add `providers.tf`, `backend.tf` and `terraform.tfvars`. Modules never
+contain settings for one environment.
 
 ## Tasks
 
@@ -57,8 +62,9 @@ Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
 | `mise run apply <stack>` | Apply a stack |
 | `mise run destroy <stack>` | Destroy a stack |
 | `mise run smoke` | Test the app end to end |
+| `mise run plan <stack> --env <env>` | Use another environment. Also works for `apply` and `destroy`. The default is `dev` |
 | `mise run fmt` | Format Terraform files |
-| `mise run test` | Validate and test every stack, without floci |
+| `mise run test` | Validate and test every stack and module, without floci |
 | `mise run check` | Everything in `test`, plus formatting, linting and a security scan |
 
 ## Three-tier app
@@ -94,14 +100,14 @@ flowchart TB
 | `GET /items/{id}` | Get one item |
 | `DELETE /items/{id}` | Delete one item |
 
-**Change the code:** edit `terraform/app/src/`, then run `mise run apply app`. Images are
+**Change the code:** edit `src/`, then run `mise run apply app`. Images are
 tagged with a hash of their source, so Terraform rebuilds, pushes and redeploys only what
 changed.
 
 **Read the logs:** `docker logs -f floci-floci-1 2>&1 | grep 'ecs:app-api'`
 
-- Images are built for `arm64` (Apple Silicon). On an Intel machine, change it in
-  `terraform/app/ecs.tf` and `scripts/push-image.sh`.
+- Images are built for `arm64` (Apple Silicon). On an Intel machine, set
+  `cpu_architecture` in `terraform/environments/dev/app/terraform.tfvars` before the first apply.
 - Destroying `app` deletes the database and its data.
 - Destroy `app` before `networking`, because it uses the VPC.
 - If `destroy app` hangs on security groups, stop it, run `mise run down` and `mise run up`,
@@ -125,14 +131,33 @@ checks that a second plan has no changes.
 
 ## Add a stack
 
-1. Create `terraform/<stack>/` and copy in `provider.tf` and `backend.tf` from `networking`.
-2. In `backend.tf`, change `key` to `<stack>/terraform.tfstate`. Two stacks sharing a key
+1. Create `terraform/environments/dev/<stack>/` and copy in `versions.tf`, `providers.tf` and
+   `backend.tf` from `networking`.
+2. In `backend.tf`, change `key` to `dev/<stack>/terraform.tfstate`. Two stacks sharing a key
    would overwrite each other's state.
-3. Add your resources, then run `mise run apply <stack>`.
-4. Add tests in `terraform/<stack>/tests/`. `mise run test` finds them.
+3. Add your resources in `main.tf`, inputs in `variables.tf`, their values in
+   `terraform.tfvars`, and outputs in `outputs.tf`. Then run `mise run apply <stack>`.
+4. Add tests in the stack's `tests/`. `mise run test` finds them.
 
 To use the VPC from another stack, copy the `terraform_remote_state` block from
-`terraform/app/main.tf`.
+`terraform/environments/dev/app/main.tf`.
+
+If more than one stack or environment needs the same resources, put them in
+`terraform/modules/<name>/` and call that.
+
+## Add an environment
+
+There is only `dev`, because one emulator has room for one copy of the app: a second would
+clash on resource names and port 8080. For another emulator or a real AWS account:
+
+1. Copy `terraform/environments/dev/` to `terraform/environments/<env>/`, without the
+   `.terraform` folders or `app/moved.tf`.
+2. Replace `dev/` with `<env>/` in every state key: both `backend.tf` files, and the
+   `terraform_remote_state` block in `app/main.tf`.
+3. Point the provider and backend settings at the new emulator or account.
+4. Change the values in each `terraform.tfvars`.
+
+For real AWS, also review the skipped rules in `.checkov.yaml`.
 
 ## Start over
 

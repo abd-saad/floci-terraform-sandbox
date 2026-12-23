@@ -1,5 +1,5 @@
 resource "aws_s3_bucket" "tfstate" {
-  bucket = "tfstate"
+  bucket = var.state_bucket_name
 }
 
 # Keeps old versions of the state, so a bad write can be undone.

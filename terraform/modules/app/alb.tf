@@ -1,20 +1,20 @@
 resource "aws_lb" "this" {
-  name                       = local.name
+  name                       = var.name
   load_balancer_type         = "application"
-  subnets                    = local.networking.public_subnet_ids
+  subnets                    = var.networking.public_subnet_ids
   security_groups            = [aws_security_group.tier["alb"].id]
   drop_invalid_header_fields = true
-  tags                       = local.tags
+  tags                       = var.tags
 }
 
 resource "aws_lb_target_group" "service" {
   for_each = local.services
 
-  name                 = "${local.name}-${each.key}"
+  name                 = "${var.name}-${each.key}"
   port                 = each.value.port
   protocol             = "HTTP"
   target_type          = "ip"
-  vpc_id               = local.networking.vpc_id
+  vpc_id               = var.networking.vpc_id
   deregistration_delay = 5
 
   health_check {
@@ -25,12 +25,12 @@ resource "aws_lb_target_group" "service" {
     unhealthy_threshold = 3
   }
 
-  tags = local.tags
+  tags = var.tags
 }
 
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
-  port              = local.listener_port
+  port              = var.listener_port
   protocol          = "HTTP"
 
   default_action {
@@ -38,7 +38,7 @@ resource "aws_lb_listener" "http" {
     target_group_arn = aws_lb_target_group.service["web"].arn
   }
 
-  tags = local.tags
+  tags = var.tags
 }
 
 resource "aws_lb_listener_rule" "api" {
@@ -56,5 +56,5 @@ resource "aws_lb_listener_rule" "api" {
     }
   }
 
-  tags = local.tags
+  tags = var.tags
 }

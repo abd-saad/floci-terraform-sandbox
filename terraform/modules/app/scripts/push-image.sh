@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and pushes one image, unless ECR already has it. Called by
-# terraform/app/images.tf, which sets IMAGE, CONTEXT, USERNAME and PASSWORD.
+# images.tf, which sets IMAGE, CONTEXT, PLATFORM, USERNAME and PASSWORD.
 set -euo pipefail
 
 # Talk to ECR through a throwaway Docker config. Writing the login to it directly,
@@ -21,5 +21,5 @@ if ecr manifest inspect --insecure "$IMAGE" >/dev/null 2>&1; then
   exit 0
 fi
 
-docker build --quiet --load --platform linux/arm64 --tag "$IMAGE" "$CONTEXT"
+docker build --quiet --load --platform "$PLATFORM" --tag "$IMAGE" "$CONTEXT"
 ecr push --quiet "$IMAGE"

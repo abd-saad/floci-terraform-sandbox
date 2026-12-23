@@ -1,6 +1,7 @@
 # Security scan of the Terraform and Dockerfiles. Run by `mise run check`.
 directory:
   - terraform
+  - src
 framework:
   - terraform
   - dockerfile

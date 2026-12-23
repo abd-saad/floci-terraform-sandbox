@@ -1,10 +1,10 @@
 resource "aws_db_instance" "this" {
-  identifier     = local.name
+  identifier     = var.name
   engine         = "postgres"
-  engine_version = "16"
-  instance_class = "db.t4g.micro"
+  engine_version = var.database_engine_version
+  instance_class = var.database_instance_class
 
-  allocated_storage = 20
+  allocated_storage = var.database_allocated_storage
   storage_type      = "gp3"
   storage_encrypted = true
 
@@ -17,7 +17,7 @@ resource "aws_db_instance" "this" {
   # AWS generates the password and keeps it in Secrets Manager.
   manage_master_user_password = true
 
-  db_subnet_group_name   = local.networking.database_subnet_group_name
+  db_subnet_group_name   = var.networking.database_subnet_group_name
   vpc_security_group_ids = [aws_security_group.tier["database"].id]
   publicly_accessible    = false
 
@@ -25,5 +25,5 @@ resource "aws_db_instance" "this" {
   skip_final_snapshot   = true
   copy_tags_to_snapshot = true
 
-  tags = local.tags
+  tags = var.tags
 }

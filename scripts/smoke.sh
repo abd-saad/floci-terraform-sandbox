@@ -4,7 +4,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if ! url=$(terraform -chdir=terraform/app output -raw app_url 2>/dev/null) || [[ $url != http* ]]; then
+if ! url=$(terraform -chdir=terraform/environments/dev/app output -raw app_url 2>/dev/null) || [[ $url != http* ]]; then
   echo "No app_url output. Run: mise run apply app" >&2
   exit 1
 fi

@@ -46,7 +46,7 @@ jobs:
       - run: mise run smoke
       - name: Check that a second plan has no changes
         run: |
-          for stack in bootstrap networking app; do
+          for stack in bootstrap environments/dev/networking environments/dev/app; do
             mise exec -- terraform -chdir="terraform/$stack" plan -input=false -detailed-exitcode
           done
       - name: Show floci logs

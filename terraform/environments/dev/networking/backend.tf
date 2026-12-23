@@ -1,13 +1,13 @@
 terraform {
   backend "s3" {
     bucket       = "tfstate"
-    key          = "networking/terraform.tfstate"
+    key          = "dev/networking/terraform.tfstate"
     region       = "us-east-1"
     use_lockfile = true
 
     profile                  = "floci"
-    shared_config_files      = ["../_aws/conf"]
-    shared_credentials_files = ["../_aws/creds"]
+    shared_config_files      = ["../../../_aws/conf"]
+    shared_credentials_files = ["../../../_aws/creds"]
 
     endpoints = {
       s3 = "http://localhost:4566"

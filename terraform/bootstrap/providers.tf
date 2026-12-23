@@ -1,14 +1,3 @@
-terraform {
-  required_version = "~> 1.11.4"
-
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 6.0"
-    }
-  }
-}
-
 provider "aws" {
   profile                  = "floci"
   shared_config_files      = ["../_aws/conf"]

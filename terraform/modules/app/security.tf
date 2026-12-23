@@ -9,18 +9,18 @@ resource "aws_security_group" "tier" {
     database = "Database tier: from the API"
   }
 
-  name        = "${local.name}-${each.key}"
+  name        = "${var.name}-${each.key}"
   description = each.value
-  vpc_id      = local.networking.vpc_id
-  tags        = merge(local.tags, { Name = "${local.name}-${each.key}" })
+  vpc_id      = var.networking.vpc_id
+  tags        = merge(var.tags, { Name = "${var.name}-${each.key}" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "public" {
   description       = "HTTP from anywhere"
   security_group_id = aws_security_group.tier["alb"].id
   ip_protocol       = "tcp"
-  from_port         = local.listener_port
-  to_port           = local.listener_port
+  from_port         = var.listener_port
+  to_port           = var.listener_port
   cidr_ipv4         = "0.0.0.0/0"
 }
 

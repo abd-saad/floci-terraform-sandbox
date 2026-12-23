@@ -1,6 +1,6 @@
 output "app_url" {
   description = "Address of the app, through the load balancer"
-  value       = "http://localhost:${local.listener_port}"
+  value       = "http://localhost:${var.listener_port}"
 }
 
 output "database_endpoint" {

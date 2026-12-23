@@ -28,28 +28,37 @@ run = [
 
 [tasks.plan]
 description = "Show pending changes for a stack"
-usage = 'arg "<stack>" help="Folder name under terraform/"'
+usage = """
+arg "<stack>" help="Folder name under terraform/environments/<env>/"
+flag "-e --env <env>" help="Environment" default="dev"
+"""
 run = [
-  'terraform -chdir="terraform/${usage_stack?}" init -input=false',
-  'terraform -chdir="terraform/${usage_stack?}" plan',
+  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" init -input=false',
+  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" plan',
 ]
 
 [tasks.apply]
 description = "Apply a stack"
-usage = 'arg "<stack>" help="Folder name under terraform/"'
+usage = """
+arg "<stack>" help="Folder name under terraform/environments/<env>/"
+flag "-e --env <env>" help="Environment" default="dev"
+"""
 raw = true
 run = [
-  'terraform -chdir="terraform/${usage_stack?}" init -input=false',
-  'terraform -chdir="terraform/${usage_stack?}" apply',
+  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" init -input=false',
+  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" apply',
 ]
 
 [tasks.destroy]
 description = "Destroy a stack"
-usage = 'arg "<stack>" help="Folder name under terraform/"'
+usage = """
+arg "<stack>" help="Folder name under terraform/environments/<env>/"
+flag "-e --env <env>" help="Environment" default="dev"
+"""
 raw = true
 run = [
-  'terraform -chdir="terraform/${usage_stack?}" init -input=false',
-  'terraform -chdir="terraform/${usage_stack?}" destroy',
+  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" init -input=false',
+  'terraform -chdir="terraform/environments/${usage_env?}/${usage_stack?}" destroy',
 ]
 
 [tasks.fmt]
@@ -70,7 +79,7 @@ run = 'tflint --recursive --config="$PWD/.tflint.hcl"'
 
 [tasks."check:shellcheck"]
 description = "Lint shell scripts"
-run = "shellcheck scripts/*.sh"
+run = "shellcheck scripts/*.sh terraform/modules/*/scripts/*.sh"
 
 [tasks."check:actionlint"]
 description = "Lint the CI workflow"
@@ -81,7 +90,7 @@ description = "Scan Terraform and Dockerfiles for security problems"
 run = "checkov --config-file .checkov.yaml"
 
 [tasks.test]
-description = "Validate every stack and test it against a mocked AWS"
+description = "Validate every stack and module, and test them against a mocked AWS"
 run = "scripts/test.sh"
 
 [tasks.smoke]

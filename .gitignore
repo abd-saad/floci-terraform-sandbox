@@ -1,5 +1,7 @@
 # Terraform
 .terraform/
+# Modules use the lock file of the stack that calls them
+/terraform/modules/**/.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 *.tflock

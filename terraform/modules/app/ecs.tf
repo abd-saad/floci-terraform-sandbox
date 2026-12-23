@@ -21,9 +21,9 @@ data "aws_iam_policy_document" "database_secret" {
 # Used by ECS itself to pull images, write logs and read the database password.
 # The containers call no AWS APIs, so they have no role of their own.
 resource "aws_iam_role" "execution" {
-  name               = "${local.name}-execution"
+  name               = "${var.name}-execution"
   assume_role_policy = data.aws_iam_policy_document.assume_role.json
-  tags               = local.tags
+  tags               = var.tags
 }
 
 resource "aws_iam_role_policy_attachment" "execution" {
@@ -40,29 +40,29 @@ resource "aws_iam_role_policy" "database_secret" {
 resource "aws_cloudwatch_log_group" "service" {
   for_each = local.services
 
-  name              = "/ecs/${local.name}/${each.key}"
-  retention_in_days = 7
-  tags              = local.tags
+  name              = "/ecs/${var.name}/${each.key}"
+  retention_in_days = var.log_retention_days
+  tags              = var.tags
 }
 
 resource "aws_ecs_cluster" "this" {
-  name = local.name
-  tags = local.tags
+  name = var.name
+  tags = var.tags
 }
 
 resource "aws_ecs_task_definition" "service" {
   for_each = local.services
 
-  family                   = "${local.name}-${each.key}"
+  family                   = "${var.name}-${each.key}"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
-  cpu                      = 256
-  memory                   = 512
+  cpu                      = var.service_cpu
+  memory                   = var.service_memory
   execution_role_arn       = aws_iam_role.execution.arn
 
   runtime_platform {
     operating_system_family = "LINUX"
-    cpu_architecture        = "ARM64"
+    cpu_architecture        = var.cpu_architecture
   }
 
   container_definitions = jsonencode([{
@@ -83,7 +83,7 @@ resource "aws_ecs_task_definition" "service" {
     }
   }])
 
-  tags = local.tags
+  tags = var.tags
 
   depends_on = [terraform_data.image]
 }
@@ -94,14 +94,14 @@ resource "aws_ecs_service" "service" {
   name            = each.key
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.service[each.key].arn
-  desired_count   = 1
+  desired_count   = var.service_desired_count
   launch_type     = "FARGATE"
 
   # Apply only finishes once the new tasks are healthy.
   wait_for_steady_state = true
 
   network_configuration {
-    subnets         = local.networking.private_subnet_ids
+    subnets         = var.networking.private_subnet_ids
     security_groups = [aws_security_group.tier[each.key].id]
   }
 
@@ -111,7 +111,7 @@ resource "aws_ecs_service" "service" {
     container_port   = each.value.port
   }
 
-  tags = local.tags
+  tags = var.tags
 
   depends_on = [
     aws_iam_role_policy.database_secret,

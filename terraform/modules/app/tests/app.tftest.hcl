@@ -65,18 +65,26 @@ mock_provider "aws" {
   }
 }
 
-# Mocking AWS doesn't cover remote state. Without this, the tests would read it from floci.
-override_data {
-  target = data.terraform_remote_state.networking
-  values = {
-    outputs = {
-      vpc_id                     = "vpc-test"
-      public_subnet_ids          = ["subnet-public-a", "subnet-public-b"]
-      private_subnet_ids         = ["subnet-private-a", "subnet-private-b"]
-      database_subnet_ids        = ["subnet-database-a", "subnet-database-b"]
-      database_subnet_group_name = "database"
-    }
+variables {
+  name       = "app"
+  source_dir = "../../../src"
+
+  networking = {
+    vpc_id                     = "vpc-test"
+    public_subnet_ids          = ["subnet-public-a", "subnet-public-b"]
+    private_subnet_ids         = ["subnet-private-a", "subnet-private-b"]
+    database_subnet_group_name = "database"
   }
+
+  listener_port              = 8080
+  cpu_architecture           = "ARM64"
+  service_desired_count      = 1
+  service_cpu                = 256
+  service_memory             = 512
+  log_retention_days         = 7
+  database_engine_version    = "16"
+  database_instance_class    = "db.t4g.micro"
+  database_allocated_storage = 20
 }
 
 run "network_rules" {
@@ -209,4 +217,20 @@ run "images" {
     ])
     error_message = "Image tags must be immutable, because a tag identifies its exact source."
   }
+}
+
+run "rejects_invalid_values" {
+  command = plan
+
+  variables {
+    cpu_architecture           = "arm64"
+    service_desired_count      = 0
+    database_allocated_storage = 5
+  }
+
+  expect_failures = [
+    var.cpu_architecture,
+    var.service_desired_count,
+    var.database_allocated_storage,
+  ]
 }
