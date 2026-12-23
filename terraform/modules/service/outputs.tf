@@ -35,3 +35,12 @@ output "task_definition_arn" {
   description = "ARN of the task definition revision the service runs"
   value       = aws_ecs_task_definition.this.arn
 }
+
+output "secret_names" {
+  description = "Names of the environment variables that ECS fills with secrets"
+
+  # AWS leaves out an empty list, so a service without secrets has no `secrets` at all.
+  value = [
+    for secret in try(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].secrets, []) : secret.name
+  ]
+}

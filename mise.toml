@@ -29,7 +29,7 @@ run = [
 ]
 
 [tasks.plan]
-description = "Show pending changes for a stack"
+description = "Show pending changes for a stack, and save them as a plan"
 usage = """
 arg "<stack>" help="Folder name under terraform/"
 flag "-e --env <env>" help="Folder name under the stack's envs/" default="dev"
@@ -37,7 +37,7 @@ flag "-e --env <env>" help="Folder name under the stack's envs/" default="dev"
 run = [
   'test -f "terraform/${usage_stack?}/envs/${usage_env?}/terraform.tfvars" || { echo "No settings for stack ${usage_stack?} in environment ${usage_env?}" >&2; exit 1; }',
   'terraform -chdir="terraform/${usage_stack?}" init -input=false -reconfigure -backend-config="key=${usage_env?}/${usage_stack?}/terraform.tfstate"',
-  'terraform -chdir="terraform/${usage_stack?}" plan -var-file="envs/${usage_env?}/terraform.tfvars"',
+  'terraform -chdir="terraform/${usage_stack?}" plan -var-file="envs/${usage_env?}/terraform.tfvars" -out=".terraform/${usage_env?}.tfplan"',
 ]
 
 [tasks.apply]

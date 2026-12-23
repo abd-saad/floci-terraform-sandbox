@@ -25,6 +25,27 @@ mock_provider "aws" {
     values = { id = "sg-api" }
   }
 
+  # Without these, the container settings are unknown in the plan and can't be checked.
+  override_resource {
+    target = module.service["web"].aws_ecr_repository.this
+    values = { repository_url = "registry.test/app" }
+  }
+
+  override_resource {
+    target = module.service["web"].aws_cloudwatch_log_group.this
+    values = { region = "us-east-1" }
+  }
+
+  override_resource {
+    target = module.service["api"].aws_ecr_repository.this
+    values = { repository_url = "registry.test/app" }
+  }
+
+  override_resource {
+    target = module.service["api"].aws_cloudwatch_log_group.this
+    values = { region = "us-east-1" }
+  }
+
   override_resource {
     target = module.database.aws_security_group.this
     values = { id = "sg-database" }
@@ -95,12 +116,15 @@ variables {
   database_allocated_storage_gib = 20
 }
 
+# A test can't list every rule in the stack, only the resources it names. If you add a rule
+# resource to security.tf, add it here too, or nothing checks it.
 run "network_rules" {
   command = plan
 
   assert {
     condition = (
       aws_vpc_security_group_ingress_rule.public.security_group_id == "sg-alb" &&
+      aws_vpc_security_group_ingress_rule.public.ip_protocol == "tcp" &&
       aws_vpc_security_group_ingress_rule.public.from_port == 8080 &&
       aws_vpc_security_group_ingress_rule.public.to_port == 8080
     )
@@ -123,7 +147,7 @@ run "network_rules" {
   assert {
     condition = alltrue([
       for rule in aws_vpc_security_group_ingress_rule.tier :
-      rule.cidr_ipv4 == null && rule.cidr_ipv6 == null
+      rule.cidr_ipv4 == null && rule.cidr_ipv6 == null && rule.ip_protocol == "tcp"
     ])
     error_message = "Only the load balancer may accept traffic from an IP range."
   }
@@ -196,8 +220,8 @@ run "database_password" {
   }
 
   assert {
-    condition     = join(",", keys(local.secrets)) == "api"
-    error_message = "Only the API may read the database password."
+    condition     = { for name, service in module.service : name => service.secret_names if length(service.secret_names) > 0 } == { api = ["PGPASSWORD"] }
+    error_message = "The API's container must get the database password, and no other."
   }
 }
 
@@ -205,7 +229,12 @@ run "routing" {
   command = plan
 
   assert {
-    condition     = toset(local.services.api.path_patterns) == toset(["/items", "/items/*"])
+    condition     = { for name, patterns in module.load_balancer.path_patterns : name => toset(patterns) } == { api = toset(["/items", "/items/*"]) }
     error_message = "Only /items and /items/* should go to the API."
+  }
+
+  assert {
+    condition     = module.load_balancer.default_target_group_arn == "arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/app-web/0000000000000001"
+    error_message = "Every other request should go to the web page."
   }
 }

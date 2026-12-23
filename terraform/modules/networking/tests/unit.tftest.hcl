@@ -265,6 +265,7 @@ run "endpoints" {
   assert {
     condition = (
       aws_vpc_security_group_ingress_rule.endpoint.cidr_ipv4 == "10.0.0.0/16" &&
+      aws_vpc_security_group_ingress_rule.endpoint.ip_protocol == "tcp" &&
       aws_vpc_security_group_ingress_rule.endpoint.from_port == 443 &&
       aws_vpc_security_group_ingress_rule.endpoint.to_port == 443
     )

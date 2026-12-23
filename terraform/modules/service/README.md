@@ -94,6 +94,7 @@ module "web" {
 | <a name="output_image"></a> [image](#output\_image) | Address of the deployed image in ECR |
 | <a name="output_log_group_name"></a> [log\_group\_name](#output\_log\_group\_name) | Name of the log group the containers write to |
 | <a name="output_repository_url"></a> [repository\_url](#output\_repository\_url) | Address of the ECR repository, without a tag |
+| <a name="output_secret_names"></a> [secret\_names](#output\_secret\_names) | Names of the environment variables that ECS fills with secrets |
 | <a name="output_security_group_id"></a> [security\_group\_id](#output\_security\_group\_id) | ID of the service's security group, for the caller to attach rules to |
 | <a name="output_service_name"></a> [service\_name](#output\_service\_name) | Name of the ECS service |
 | <a name="output_subnet_ids"></a> [subnet\_ids](#output\_subnet\_ids) | IDs of the subnets the containers run in |

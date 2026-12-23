@@ -25,6 +25,8 @@ resource "aws_ecr_repository" "this" {
   }
 }
 
+# This login ends up in the state. An ephemeral resource would avoid that, but Terraform's
+# tests can't mock those yet.
 data "aws_ecr_authorization_token" "this" {}
 
 resource "terraform_data" "image" {

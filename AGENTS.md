@@ -14,12 +14,15 @@ See `README.md` for what it does and how to run it. These are the rules for chan
 | A script Terraform runs | `scripts/` in the module that runs it |
 
 - Every stack and module has `README.md`, `main.tf`, `variables.tf`, `outputs.tf` and
-  `versions.tf`. Only stacks have `providers.tf`, `backend.tf` and `envs/`.
+  `versions.tf`. Only stacks have `providers.tf`, `backend.tf` and `envs/`. `bootstrap` has
+  no `backend.tf` or `envs/`, because it creates the bucket that state is kept in.
 - Name a module after a part of the architecture (`database`), never an AWS product (`rds`).
   Don't wrap a single resource in a module.
 - Modules never call other modules. Stacks connect them.
 - **No external modules.** Every module `source` is a path inside this repo.
-- Rules about who may connect to whom live together in `terraform/app/security.tf`.
+- Rules about who may connect to whom live together in `terraform/app/security.tf`. A module
+  that accepts connections creates its own security group and outputs its ID. Add new rules to
+  `terraform/app/tests/app.tftest.hcl` too.
 
 ## Terraform style
 
@@ -38,8 +41,12 @@ See `README.md` for what it does and how to run it. These are the rules for chan
 
 ## Safety
 
-- Save every plan, read it, and apply that exact file. Stop if it would replace or destroy
-  something you didn't expect, above all `aws_db_instance`: that deletes the data.
+- Read every plan, and apply that exact plan. `mise run plan <stack>` saves it, and
+  `terraform -chdir=terraform/<stack> apply .terraform/<env>.tfplan` applies it.
+- If a plan would replace or destroy something you didn't expect, don't apply it. Find the
+  cause, and ask if you can't fix it. Always ask before replacing `aws_db_instance`, because
+  that deletes the data.
+- Apply only when the task includes changing the live sandbox.
 - Ask before you destroy a stack, delete `data/` or a state file, or run `terraform state`
   commands that change state.
 - Rename or move resources with `moved` blocks. The plan must then show no changes.

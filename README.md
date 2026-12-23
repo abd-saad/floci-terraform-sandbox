@@ -123,7 +123,7 @@ stacks call.
 |---|---|
 | `mise run up` / `mise run down` | Start or stop floci. Data is kept |
 | `mise run bootstrap` | Create the state bucket |
-| `mise run plan <stack>` | Show pending changes |
+| `mise run plan <stack>` | Show pending changes, and save them as a plan |
 | `mise run apply <stack>` | Apply a stack |
 | `mise run destroy <stack>` | Destroy a stack |
 | `mise run smoke` | Test the running app |
@@ -160,7 +160,7 @@ A service is a container behind the load balancer, such as `web` or `api`. For o
 2. Add `orders` to `local.services` in `terraform/app/locals.tf`. The name must match the
    folder. Set:
    - `port`, and a `health_path` that answers `200`
-   - `security_group_description`
+   - `security_group_description`, and a `purpose` for its tags
    - `path_patterns`, the paths it serves, and a `priority` no other service uses. Without
      them no request reaches the service, and ECS refuses to start it.
 3. If it needs settings, add them to `local.environment` in the same file. Passwords go in
@@ -265,6 +265,11 @@ This code is written for a disposable sandbox. Change at least this first:
 - **Public access.** The load balancer accepts connections from anywhere. Here only your own
   machine can reach it, but on AWS the whole internet can, and the API has no login.
 - **App address.** The `app_url` output, which the smoke test uses, is always `localhost`.
+- **Database password.** RDS changes it every seven days, but a container only reads it when it
+  starts. Redeploy after each change, or read the secret when connecting. The API also logs in
+  as the database's main user, so create one with fewer rights.
+- **Image registry login.** Terraform keeps it in the state, where it works for 12 hours. Limit
+  who can read the state bucket.
 - **Losing data.** In `terraform/modules/database/main.tf`, turn on deletion protection, take a
   final snapshot and set how long to keep backups. In `terraform/modules/service/main.tf`,
   `force_delete` lets Terraform delete a repository that still holds images.

@@ -41,6 +41,9 @@ output "database_route_table_id" {
 output "endpoint_security_group_id" {
   description = "ID of the security group of the VPC endpoints, for outbound rules"
   value       = aws_security_group.endpoint.id
+
+  # Whoever connects to the endpoints needs them to exist.
+  depends_on = [aws_vpc_endpoint.interface]
 }
 
 output "s3_prefix_list_id" {

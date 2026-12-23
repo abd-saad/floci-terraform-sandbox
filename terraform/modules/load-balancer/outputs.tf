@@ -29,3 +29,13 @@ output "target_group_arns" {
     aws_lb_listener_rule.service,
   ]
 }
+
+output "default_target_group_arn" {
+  description = "ARN of the target group that gets every request no path pattern matches"
+  value       = aws_lb_listener.http.default_action[0].target_group_arn
+}
+
+output "path_patterns" {
+  description = "Path patterns that lead to each service, by service name"
+  value       = { for name, rule in aws_lb_listener_rule.service : name => one(one(rule.condition).path_pattern).values }
+}

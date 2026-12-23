@@ -15,8 +15,12 @@ ecr() {
   DOCKER_HOST=$docker_host DOCKER_CONFIG=$ecr_config docker "$@"
 }
 
+# floci's registry has no HTTPS. Never skip the certificate check for any other registry.
+insecure=()
+if [[ $IMAGE == localhost:* ]]; then insecure=(--insecure); fi
+
 # Tags are a hash of the source, so an existing tag is already the right image.
-if ecr manifest inspect --insecure "$IMAGE" >/dev/null 2>&1; then
+if ecr manifest inspect ${insecure[@]+"${insecure[@]}"} "$IMAGE" >/dev/null 2>&1; then
   echo "Already in ECR: $IMAGE"
   exit 0
 fi

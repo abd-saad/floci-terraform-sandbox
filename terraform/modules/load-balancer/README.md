@@ -71,7 +71,9 @@ module "load_balancer" {
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_arn"></a> [arn](#output\_arn) | ARN of the load balancer |
+| <a name="output_default_target_group_arn"></a> [default\_target\_group\_arn](#output\_default\_target\_group\_arn) | ARN of the target group that gets every request no path pattern matches |
 | <a name="output_listener_port"></a> [listener\_port](#output\_listener\_port) | Port the load balancer listens on |
+| <a name="output_path_patterns"></a> [path\_patterns](#output\_path\_patterns) | Path patterns that lead to each service, by service name |
 | <a name="output_security_group_id"></a> [security\_group\_id](#output\_security\_group\_id) | ID of the load balancer's security group. It has no rules of its own |
 | <a name="output_subnet_ids"></a> [subnet\_ids](#output\_subnet\_ids) | IDs of the subnets the load balancer is in |
 | <a name="output_target_group_arns"></a> [target\_group\_arns](#output\_target\_group\_arns) | ARN of each service's target group, by service name |

@@ -24,8 +24,8 @@ flowchart LR
     api -->|5432| database[(Database)]
 ```
 
-Nothing else may connect to them. The database can't open connections, but the other parts may
-connect out to anything. floci doesn't enforce these rules in this setup, so the tests in
+Nothing else may connect to them. The arrows are also the only connections they may open, plus
+port 443 from `web` and `api` to the VPC endpoints and S3, which ECS needs to start them. floci doesn't enforce these rules in this setup, so the tests in
 `tests/` are what checks them.
 
 ## Before you apply
