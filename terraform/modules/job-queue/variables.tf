@@ -36,6 +36,12 @@ variable "max_receive_count" {
   }
 }
 
+variable "alarm_topic_arn" {
+  description = "ARN of the SNS topic to tell when a job ends up on the dead-letter queue"
+  type        = string
+  nullable    = false
+}
+
 variable "tags" {
   description = "Tags for every resource"
   type        = map(string)

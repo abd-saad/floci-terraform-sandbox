@@ -80,12 +80,24 @@ module "service" {
   ]
 }
 
+module "alerts" {
+  source = "../modules/alerts"
+
+  name = "${local.name}-alerts"
+
+  tags = {
+    AppRole    = "alerts"
+    AppPurpose = "Tells people about problems"
+  }
+}
+
 module "job_queue" {
   source = "../modules/job-queue"
 
   name                       = "${local.name}-jobs"
   visibility_timeout_seconds = 30
   max_receive_count          = 3
+  alarm_topic_arn            = module.alerts.topic_arn
 
   tags = {
     AppRole    = "job-queue"

@@ -36,3 +36,23 @@ resource "aws_sqs_queue_redrive_allow_policy" "dead_letter" {
     sourceQueueArns   = [aws_sqs_queue.this.arn]
   })
 }
+
+# Goes back to normal once the dead-letter queue is empty again.
+resource "aws_cloudwatch_metric_alarm" "dead_letter" {
+  alarm_name          = aws_sqs_queue.dead_letter.name
+  alarm_description   = "Jobs keep failing. Look at the dead-letter queue and the worker's logs."
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  dimensions          = { QueueName = aws_sqs_queue.dead_letter.name }
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  period              = 60
+  evaluation_periods  = 1
+  alarm_actions       = [var.alarm_topic_arn]
+
+  # SQS sends no numbers for a queue that nobody has used for a while.
+  treat_missing_data = "notBreaching"
+
+  tags = merge(var.tags, { Name = aws_sqs_queue.dead_letter.name })
+}

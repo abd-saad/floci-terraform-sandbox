@@ -25,6 +25,7 @@ variables {
   name                       = "jobs"
   visibility_timeout_seconds = 60
   max_receive_count          = 3
+  alarm_topic_arn            = "arn:aws:sns:us-east-1:000000000000:alerts"
   tags                       = { Team = "test" }
 }
 
@@ -62,6 +63,33 @@ run "failed_jobs" {
   assert {
     condition     = aws_sqs_queue.dead_letter.message_retention_seconds == 1209600
     error_message = "The dead-letter queue must keep failed jobs for 14 days."
+  }
+}
+
+run "alarm" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.dead_letter.namespace == "AWS/SQS" &&
+      aws_cloudwatch_metric_alarm.dead_letter.metric_name == "ApproximateNumberOfMessagesVisible" &&
+      aws_cloudwatch_metric_alarm.dead_letter.dimensions == tomap({ QueueName = "jobs-dead-letter" })
+    )
+    error_message = "The alarm must watch the dead-letter queue, not the main one."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.dead_letter.comparison_operator == "GreaterThanThreshold" &&
+      aws_cloudwatch_metric_alarm.dead_letter.threshold == 0 &&
+      aws_cloudwatch_metric_alarm.dead_letter.evaluation_periods == 1
+    )
+    error_message = "A single failed job must set off the alarm."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.dead_letter.alarm_actions == toset(["arn:aws:sns:us-east-1:000000000000:alerts"])
+    error_message = "The alarm must tell the caller's topic."
   }
 }
 

@@ -33,3 +33,8 @@ output "dead_letter_name" {
   description = "Name of the dead-letter queue"
   value       = aws_sqs_queue.dead_letter.name
 }
+
+output "dead_letter_alarm_name" {
+  description = "Name of the alarm that watches the dead-letter queue"
+  value       = aws_cloudwatch_metric_alarm.dead_letter.alarm_name
+}

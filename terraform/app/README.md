@@ -3,10 +3,10 @@
 The app: a web page and an API behind a load balancer, a worker with its job queue, and a
 PostgreSQL database. The [main README](../../README.md#architecture) has a diagram.
 
-The stack connects four modules: [load-balancer](../modules/load-balancer/README.md),
+The stack connects five modules: [load-balancer](../modules/load-balancer/README.md),
 [service](../modules/service/README.md), used once for each service,
-[job-queue](../modules/job-queue/README.md) and [database](../modules/database/README.md). It
-adds what they share:
+[job-queue](../modules/job-queue/README.md), [alerts](../modules/alerts/README.md) and
+[database](../modules/database/README.md). It adds what they share:
 
 | File | What it holds |
 |---|---|
@@ -80,8 +80,10 @@ It also deletes the images, the logs, the load balancer and the queues with thei
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_alerts_queue_url"></a> [alerts\_queue\_url](#output\_alerts\_queue\_url) | Address of the queue that keeps the alerts |
 | <a name="output_app_url"></a> [app\_url](#output\_app\_url) | Address of the app, through the load balancer |
 | <a name="output_database_endpoint"></a> [database\_endpoint](#output\_database\_endpoint) | Database address, reachable only inside the VPC |
+| <a name="output_dead_letter_alarm_name"></a> [dead\_letter\_alarm\_name](#output\_dead\_letter\_alarm\_name) | Name of the alarm that goes off when a job fails three times |
 | <a name="output_dead_letter_queue_url"></a> [dead\_letter\_queue\_url](#output\_dead\_letter\_queue\_url) | Address of the queue for jobs that failed three times |
 | <a name="output_images"></a> [images](#output\_images) | Deployed images in ECR |
 | <a name="output_queue_url"></a> [queue\_url](#output\_queue\_url) | Address of the job queue, as the containers see it |

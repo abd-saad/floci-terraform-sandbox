@@ -22,3 +22,13 @@ output "dead_letter_queue_url" {
   description = "Address of the queue for jobs that failed three times"
   value       = module.job_queue.dead_letter_url
 }
+
+output "dead_letter_alarm_name" {
+  description = "Name of the alarm that goes off when a job fails three times"
+  value       = module.job_queue.dead_letter_alarm_name
+}
+
+output "alerts_queue_url" {
+  description = "Address of the queue that keeps the alerts"
+  value       = module.alerts.queue_url
+}

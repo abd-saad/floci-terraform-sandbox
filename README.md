@@ -6,7 +6,7 @@ account or costs money.
 
 - **A three-tier app:** a web page, an API and a PostgreSQL database, behind a load balancer.
 - **Background work:** new items go through an SQS queue to a worker. Jobs that keep failing are
-  set aside on a second queue.
+  set aside on a second queue, and an alarm reports them.
 - **The AWS design you would expect:** a VPC with public, private and database subnets,
   containers on ECS Fargate, a database on RDS, and its password in Secrets Manager.
 - **Small stacks and modules:** the network and the app have separate state, and every
@@ -68,6 +68,7 @@ flowchart TB
     queue -->|jobs| worker
     worker -->|5432| db
     queue -.->|after 3 failed tries| dead[[Dead-letter queue]]
+    dead -.->|alarm| alerts[[SNS topic and alerts queue]]
     secret[Secrets Manager] -.->|database password| api & worker
 ```
 
@@ -83,7 +84,8 @@ flowchart TB
 6. The worker takes the job and marks the item `ready`. The page checks every second until then.
 
 The worker does nothing else yet. It stands in for slow work, such as resizing a picture. If a
-job fails three times, SQS moves it to the dead-letter queue, where it stays for 14 days.
+job fails three times, SQS moves it to the dead-letter queue, where it stays for 14 days. Within about a minute, an
+alarm sends an alert to an SNS topic, which passes it on to a queue.
 
 ### Routes
 
@@ -112,7 +114,8 @@ stacks call.
 | [`load-balancer`](terraform/modules/load-balancer/README.md) | Load balancer that picks a service by path |
 | [`service`](terraform/modules/service/README.md) | One service on ECS, with its image |
 | [`database`](terraform/modules/database/README.md) | PostgreSQL database |
-| [`job-queue`](terraform/modules/job-queue/README.md) | Queue for background jobs, and one for jobs that keep failing |
+| [`job-queue`](terraform/modules/job-queue/README.md) | Queue for background jobs, one for jobs that keep failing, and its alarm |
+| [`alerts`](terraform/modules/alerts/README.md) | Topic for alerts, and a queue that keeps them |
 
 | Everything else | What it does |
 |---|---|
@@ -140,7 +143,7 @@ stacks call.
 | `mise run plan <stack>` | Show pending changes, and save them as a plan |
 | `mise run apply <stack>` | Apply a stack |
 | `mise run destroy <stack>` | Destroy a stack |
-| `mise run smoke` | Test the running app |
+| `mise run smoke` | Test the running app. Takes one to three minutes |
 | `mise run test` | Validate every stack and module, and run their tests. Doesn't need floci |
 | `mise run check` | Everything in `test`, plus formatting, linting, docs, a security scan and a check that no module comes from outside this repo |
 | `mise run fmt` | Format the Terraform files |
@@ -164,6 +167,17 @@ docker logs -f floci-floci-1 2>&1 | grep 'ecs:app-api'
 ```
 
 Use `ecs:app-web` for the web page, or `ecs:app-worker` for the worker.
+
+### Read the alerts
+
+```sh
+curl -s localhost:4566 --aws-sigv4 aws:amz:us-east-1:sqs --user test:test \
+  -H 'Content-Type: application/x-amz-json-1.0' -H 'X-Amz-Target: AmazonSQS.ReceiveMessage' \
+  -d '{"QueueUrl": "http://floci:4566/000000000000/app-alerts", "VisibilityTimeout": 0}' |
+  jq '.Messages[]?.Body | fromjson'
+```
+
+It prints one alert, or nothing if there are none. The alert stays on the queue.
 
 ### Add a service
 
@@ -242,7 +256,7 @@ port 8080. So this is for another emulator or a real AWS account.
 |---|---|---|---|
 | Terraform tests | `mise run test` | The design is as intended: who may connect to what, where each part runs, how requests are routed | That AWS or floci accepts it |
 | Security scan | `mise run check` | Known risky settings are fixed, or skipped for a stated reason | That the app itself is secure |
-| Smoke test | `mise run smoke` | The page, API, database, queue and worker work together, and a broken job is set aside | That the network rules are right |
+| Smoke test | `mise run smoke` | The page, API, database, queue and worker work together, and a broken job is set aside and raises an alert | That the network rules are right |
 
 The Terraform tests matter most for the network rules. The app would work in floci even with
 a rule missing or wide open, so only these tests catch that mistake.
@@ -285,6 +299,8 @@ This code is written for a disposable sandbox. Change at least this first:
   also log in as the database's main user, so create one with fewer rights.
 - **Image registry login.** Terraform keeps it in the state, where it works for 12 hours. Limit
   who can read the state bucket.
+- **Alerts.** They only go to a queue, which nobody watches. Subscribe an email address or a chat
+  tool to the SNS topic in `terraform/modules/alerts/main.tf`.
 - **Losing data.** In `terraform/modules/database/main.tf`, turn on deletion protection, take a
   final snapshot and set how long to keep backups. In `terraform/modules/service/main.tf`,
   `force_delete` lets Terraform delete a repository that still holds images.

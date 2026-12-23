@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# End-to-end test of the app: page, API, database, job queue and worker.
+# End-to-end test of the app: page, API, database, job queue, worker and alerts.
+# Takes one to three minutes, because the alarm is only checked once a minute.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# output <name>; prints an address from the app stack
+# output <name>; prints an output of the app stack
 output() {
   local value
-  if ! value=$(terraform -chdir=terraform/app output -raw "$1" 2>/dev/null) || [[ $value != http* ]]; then
+  # Without any state, Terraform prints a warning in a box instead of failing.
+  if ! value=$(terraform -chdir=terraform/app output -no-color -raw "$1" 2>/dev/null) || [[ -z $value || $value == *$'\n'* ]]; then
     echo "No $1 output. Run: mise run apply app" >&2
     return 1
   fi
@@ -17,6 +19,8 @@ output() {
 url=$(output app_url)
 queue_url=$(output queue_url)
 dead_letter_queue_url=$(output dead_letter_queue_url)
+alerts_queue_url=$(output alerts_queue_url)
+alarm_name=$(output dead_letter_alarm_name)
 
 id=""
 cleanup() {
@@ -51,17 +55,30 @@ expect() {
   fi
 }
 
-# sqs <action> <parameters as JSON>; leaves the response in $body
-sqs() {
+# aws_api <service> <action> <parameters as JSON>; leaves the response in $body
+aws_api() {
   # The queue addresses are http://<host>:<port>/<account>/<name>. Only containers can
   # resolve that host, but floci listens on the same port of this machine.
   if ! body=$(curl -sS -m 30 --fail-with-body --connect-to "::127.0.0.1:" \
-    --aws-sigv4 "aws:amz:us-east-1:sqs" --user test:test \
-    -H 'Content-Type: application/x-amz-json-1.0' -H "X-Amz-Target: AmazonSQS.$1" \
-    --data "$2" "${queue_url%/*/*}/"); then
-    echo "FAIL SQS $1: $body" >&2
+    --aws-sigv4 "aws:amz:us-east-1:$1" --user test:test \
+    -H 'Content-Type: application/x-amz-json-1.0' -H "X-Amz-Target: $2" \
+    --data "$3" "${queue_url%/*/*}/"); then
+    echo "FAIL $2: $body" >&2
     exit 1
   fi
+}
+sqs() { aws_api sqs "AmazonSQS.$1" "$2"; }
+
+alarm_state() {
+  aws_api monitoring GraniteServiceVersion20100801.DescribeAlarms \
+    "$(jq -n --arg name "$alarm_name" '{AlarmNames: [$name]}')"
+  state=$(jq -r '.MetricAlarms[0].StateValue' <<<"$body")
+}
+
+# receive <queue address>; prints the parameters for reading a queue. Reading hides messages
+# for a while, so each read returns others, until all were seen.
+receive() {
+  jq -n --arg url "$1" '{QueueUrl: $url, MaxNumberOfMessages: 10, VisibilityTimeout: 5, WaitTimeSeconds: 2}'
 }
 
 request 200 GET /
@@ -105,14 +122,43 @@ request 400 POST /items '{"name":""}'
 request 400 POST /items '["not an object"]'
 request 400 POST /items 'not json'
 
-# A job that can't be done has to end up on the dead-letter queue.
+# The alarm only sends an alert when it goes off, so it has to be quiet first. It can still be
+# on from an earlier run.
+deadline=$((SECONDS + 150))
+alarm_state
+while [[ $state == ALARM ]]; do
+  if ((SECONDS >= deadline)); then
+    echo "FAIL the alarm $alarm_name stays on. Look at the jobs on the dead-letter queue" >&2
+    exit 1
+  fi
+  sleep 5
+  alarm_state
+done
+
+# A job that can't be done has to end up on the dead-letter queue, and raise an alert.
+started=$(date -u +%Y-%m-%dT%H:%M:%S)
 job="smoke test: not a job"
 sqs SendMessage "$(jq -n --arg url "$queue_url" --arg job "$job" '{QueueUrl: $url, MessageBody: $job}')"
 message_id=$(jq -r '.MessageId' <<<"$body")
 
-# Reading hides messages for a while, so each read returns others, until all were seen.
-receive=$(jq -n --arg url "$dead_letter_queue_url" \
-  '{QueueUrl: $url, MaxNumberOfMessages: 10, VisibilityTimeout: 5, WaitTimeSeconds: 2}')
+# Look for the alert first. Reading the dead-letter queue would hide the job from the alarm.
+deadline=$((SECONDS + 150))
+alert=""
+while [[ -z $alert ]]; do
+  if ((SECONDS >= deadline)); then
+    echo "FAIL no alert after 150 seconds" >&2
+    exit 1
+  fi
+  sqs ReceiveMessage "$(receive "$alerts_queue_url")"
+  alert=$(jq -r --arg name "$alarm_name" --arg started "$started" '
+    first(.Messages[]? | . as $message | .Body | fromjson?
+      | select(.AlarmName == $name and .NewStateValue == "ALARM" and .StateChangeTime >= $started)
+      | $message.ReceiptHandle) // empty' <<<"$body")
+done
+sqs DeleteMessage "$(jq -n --arg url "$alerts_queue_url" --arg handle "$alert" \
+  '{QueueUrl: $url, ReceiptHandle: $handle}')"
+echo "ok   the broken job raised an alert"
+
 deadline=$((SECONDS + 60))
 found=""
 while [[ -z $found ]]; do
@@ -120,7 +166,7 @@ while [[ -z $found ]]; do
     echo "FAIL the broken job is not on the dead-letter queue after 60 seconds" >&2
     exit 1
   fi
-  sqs ReceiveMessage "$receive"
+  sqs ReceiveMessage "$(receive "$dead_letter_queue_url")"
 
   # Delete only this test's messages, including any that a failed run left behind.
   messages=$(jq -c --arg job "$job" '.Messages[]? | select(.Body == $job)' <<<"$body")
