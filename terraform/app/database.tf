@@ -8,6 +8,8 @@ resource "aws_db_instance" "this" {
   storage_type      = "gp3"
   storage_encrypted = true
 
+  auto_minor_version_upgrade = true
+
   db_name  = "app"
   username = "app"
   port     = 5432
@@ -20,7 +22,8 @@ resource "aws_db_instance" "this" {
   publicly_accessible    = false
 
   # Sandbox only: destroying the stack deletes the data.
-  skip_final_snapshot = true
+  skip_final_snapshot   = true
+  copy_tags_to_snapshot = true
 
   tags = local.tags
 }

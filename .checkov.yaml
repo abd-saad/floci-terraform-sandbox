@@ -1,0 +1,42 @@
+# Security scan of the Terraform and Dockerfiles. Run by `mise run check`.
+directory:
+  - terraform
+framework:
+  - terraform
+  - dockerfile
+skip-path:
+  - \.terraform/ # Downloaded modules
+skip-download: true
+compact: true
+quiet: true
+
+# Rules that don't suit a disposable local sandbox. Revisit each one before using this
+# code on real AWS.
+skip-check:
+  - CKV_AWS_2 # HTTPS: there is no domain or certificate for localhost
+  - CKV_AWS_103 # TLS 1.2 on the load balancer: same reason
+  - CKV_AWS_378 # HTTPS to the containers: same reason
+  - CKV2_AWS_20 # HTTP to HTTPS redirect: same reason
+  - CKV2_AWS_28 # Web application firewall: the app is only reachable from localhost
+  - CKV_AWS_91 # Load balancer access logs: need a log bucket nobody would read
+  - CKV_AWS_150 # Load balancer deletion protection: `mise run destroy` must work
+  - CKV_AWS_293 # Database deletion protection: same reason
+  - CKV_AWS_157 # Multi-AZ database: the sandbox doesn't need failover
+  - CKV_AWS_161 # Database IAM login: the API uses a password from Secrets Manager
+  - CKV_AWS_118 # Database enhanced monitoring: nothing reads the metrics
+  - CKV_AWS_353 # Database performance insights: same reason
+  - CKV_AWS_129 # Database log exports: same reason
+  - CKV2_AWS_30 # Database query logging: same reason
+  - CKV_AWS_65 # ECS container insights: same reason
+  - CKV_AWS_338 # One year of logs: a week is enough here
+  - CKV_AWS_158 # Customer-managed key for logs: the default encryption is enough
+  - CKV_AWS_136 # Customer-managed key for images: same reason
+  - CKV_AWS_145 # Customer-managed key for the state bucket: same reason
+  - CKV_AWS_18 # State bucket access logs: only this machine uses the bucket
+  - CKV_AWS_144 # State bucket replication: the state is as disposable as the sandbox
+  - CKV2_AWS_61 # State bucket lifecycle rules: old versions take little space
+  - CKV2_AWS_62 # State bucket notifications: nothing would listen
+  - CKV_AWS_394 # Pinned zone IDs: only the first two zones are used
+  - CKV_TF_1 # Modules by commit hash: registry modules are pinned by version instead
+  - CKV_DOCKER_2 # Image HEALTHCHECK: ECS ignores it, and the load balancer checks health
+  - CKV_DOCKER_3 # Non-root web image: nginx starts as root, then runs workers as `nginx`
