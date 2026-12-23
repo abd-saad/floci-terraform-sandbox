@@ -16,13 +16,38 @@ data "terraform_remote_state" "networking" {
   }
 }
 
+# floci issues this right away, signed by a certificate authority of its own. Real AWS only
+# issues certificates for domains you can prove are yours.
+resource "aws_acm_certificate" "this" {
+  domain_name       = "localhost"
+  validation_method = "DNS"
+
+  tags = {
+    Name       = local.name
+    AppRole    = "certificate"
+    AppPurpose = "HTTPS for the entry point"
+  }
+
+  # A certificate in use can't be deleted, so a new one has to take over first.
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Waits until the certificate is issued.
+resource "aws_acm_certificate_validation" "this" {
+  certificate_arn = aws_acm_certificate.this.arn
+}
+
 module "load_balancer" {
   source = "../modules/load-balancer"
 
   name            = local.name
   vpc_id          = local.networking.vpc_id
   subnet_ids      = local.networking.public_subnet_ids
-  listener_port   = local.listener_port
+  https_port      = local.https_port
+  http_port       = local.http_port
+  certificate_arn = aws_acm_certificate_validation.this.certificate_arn
   services        = local.web_services
   default_service = "web"
 

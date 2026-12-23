@@ -1,8 +1,11 @@
 locals {
-  name          = "app"
-  networking    = data.terraform_remote_state.networking.outputs
-  listener_port = 8080 # compose.yaml publishes this port, so change both together
-  app_url       = "http://localhost:${local.listener_port}"
+  name       = "app"
+  networking = data.terraform_remote_state.networking.outputs
+  app_url    = "https://localhost:${local.https_port}"
+
+  # compose.yaml publishes these ports, so change both together.
+  https_port = 8443
+  http_port  = 8080 # Only redirects to HTTPS
 
   # Where browsers reach S3, because they can't use the address that the containers use. Real
   # AWS has one address for both, so make this "" there.

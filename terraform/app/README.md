@@ -14,13 +14,13 @@ It adds what they share:
 | `locals.tf` | The list of services, and the settings and secrets each one gets |
 | `security.tf` | Who may connect to whom |
 | `iam.tf` | The roles ECS uses to start each service, and what the containers themselves may do in AWS |
-| `main.tf` | The ECS cluster, and the calls to the modules |
+| `main.tf` | The ECS cluster, the HTTPS certificate, and the calls to the modules |
 
 ## Who may connect to whom
 
 ```mermaid
 flowchart LR
-    anyone([Anyone]) -->|8080| alb[Load balancer]
+    anyone([Anyone]) -->|8443, and 8080 to redirect| alb[Load balancer]
     alb -->|80| web
     alb -->|8000| api
     api -->|5432| database[(Database)]
@@ -84,9 +84,11 @@ It also deletes the images, the logs, the load balancer and the queues with thei
 | ---- | ----------- |
 | <a name="output_alerts_queue_url"></a> [alerts\_queue\_url](#output\_alerts\_queue\_url) | Address of the queue that keeps the alerts |
 | <a name="output_app_url"></a> [app\_url](#output\_app\_url) | Address of the app, through the load balancer |
+| <a name="output_certificate_arn"></a> [certificate\_arn](#output\_certificate\_arn) | ARN of the certificate for HTTPS |
 | <a name="output_database_endpoint"></a> [database\_endpoint](#output\_database\_endpoint) | Database address, reachable only inside the VPC |
 | <a name="output_dead_letter_alarm_name"></a> [dead\_letter\_alarm\_name](#output\_dead\_letter\_alarm\_name) | Name of the alarm that goes off when a job fails three times |
 | <a name="output_dead_letter_queue_url"></a> [dead\_letter\_queue\_url](#output\_dead\_letter\_queue\_url) | Address of the queue for jobs that failed three times |
+| <a name="output_http_port"></a> [http\_port](#output\_http\_port) | Port that only redirects to HTTPS |
 | <a name="output_images"></a> [images](#output\_images) | Deployed images in ECR |
 | <a name="output_queue_url"></a> [queue\_url](#output\_queue\_url) | Address of the job queue, as the containers see it |
 <!-- END_TF_DOCS -->

@@ -69,6 +69,7 @@ data "aws_iam_policy_document" "attachments" {
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_allowed_origins"></a> [allowed\_origins](#output\_allowed\_origins) | Origins whose web pages may upload and download files |
 | <a name="output_arn"></a> [arn](#output\_arn) | ARN of the bucket, for IAM policies |
 | <a name="output_name"></a> [name](#output\_name) | Name of the bucket |
 <!-- END_TF_DOCS -->

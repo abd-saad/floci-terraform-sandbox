@@ -18,3 +18,8 @@ output "arn" {
     aws_s3_bucket_server_side_encryption_configuration.this,
   ]
 }
+
+output "allowed_origins" {
+  description = "Origins whose web pages may upload and download files"
+  value       = one(aws_s3_bucket_cors_configuration.this.cors_rule).allowed_origins
+}

@@ -21,9 +21,26 @@ variable "subnet_ids" {
   }
 }
 
-variable "listener_port" {
-  description = "Port the load balancer listens on"
+variable "https_port" {
+  description = "Port that serves the app"
   type        = number
+  nullable    = false
+}
+
+variable "http_port" {
+  description = "Port that only redirects to the HTTPS port"
+  type        = number
+  nullable    = false
+
+  validation {
+    condition     = var.http_port != var.https_port
+    error_message = "HTTP and HTTPS need different ports."
+  }
+}
+
+variable "certificate_arn" {
+  description = "ARN of the certificate for HTTPS. It must be issued already"
+  type        = string
   nullable    = false
 }
 

@@ -22,14 +22,15 @@ queue_url=$(output queue_url)
 dead_letter_queue_url=$(output dead_letter_queue_url)
 alerts_queue_url=$(output alerts_queue_url)
 alarm_name=$(output dead_letter_alarm_name)
+certificate_arn=$(output certificate_arn)
 
 id=""
 files=""
 cleanup() {
-  if [[ -n $files ]]; then rm -rf "$files"; fi
   if [[ -n $id ]]; then
-    curl -s -m 30 -o /dev/null -X DELETE "$url/items/$id" || true
+    curl -s -m 30 --cacert "$files/ca.pem" -o /dev/null -X DELETE "$url/items/$id" || true
   fi
+  if [[ -n $files ]]; then rm -rf "$files"; fi
 }
 trap cleanup EXIT
 files=$(mktemp -d)
@@ -37,7 +38,7 @@ files=$(mktemp -d)
 # request <expected status> <method> <path> [body]; leaves the response in $body
 request() {
   local expected=$1 method=$2 path=$3 response status
-  local args=(-sS -m 30 -w $'\n%{http_code}' -X "$method" -H 'Content-Type: application/json')
+  local args=(-sS -m 30 --cacert "$files/ca.pem" -w $'\n%{http_code}' -X "$method" -H 'Content-Type: application/json')
   if (($# > 3)); then args+=(--data "$4"); fi
 
   response=$(curl "${args[@]}" "$url$path")
@@ -71,13 +72,13 @@ transfer() {
   echo "ok   $description -> $status"
 }
 
-# aws_api <service> <action> <parameters as JSON>; leaves the response in $body
+# aws_api <service> <action> <parameters as JSON> [JSON version]; leaves the response in $body
 aws_api() {
   # The queue addresses are http://<host>:<port>/<account>/<name>. Only containers can
   # resolve that host, but floci listens on the same port of this machine.
   if ! body=$(curl -sS -m 30 --fail-with-body --connect-to "::127.0.0.1:" \
     --aws-sigv4 "aws:amz:us-east-1:$1" --user test:test \
-    -H 'Content-Type: application/x-amz-json-1.0' -H "X-Amz-Target: $2" \
+    -H "Content-Type: application/x-amz-json-${4:-1.0}" -H "X-Amz-Target: $2" \
     --data "$3" "${queue_url%/*/*}/"); then
     echo "FAIL $2: $body" >&2
     exit 1
@@ -97,11 +98,25 @@ receive() {
   jq -n --arg url "$1" '{QueueUrl: $url, MaxNumberOfMessages: 10, VisibilityTimeout: 5, WaitTimeSeconds: 2}'
 }
 
+# floci signs the certificate itself, so curl has to be told to trust its authority.
+aws_api acm CertificateManager.GetCertificate \
+  "$(jq -n --arg arn "$certificate_arn" '{CertificateArn: $arn}')" 1.1
+jq -r '.CertificateChain' <<<"$body" >"$files/ca.pem"
+
 request 200 GET /
 if [[ $body != *"<html"* ]]; then
   echo "FAIL / did not return the web page" >&2
   exit 1
 fi
+
+# Plain HTTP only sends browsers on to HTTPS.
+http_port=$(output http_port)
+redirect=$(curl -sS -m 30 -o /dev/null -w '%{http_code} %{redirect_url}' "http://localhost:$http_port/items?a=b")
+if [[ $redirect != "302 $url/items?a=b" ]]; then
+  echo "FAIL HTTP should redirect to HTTPS, but got: $redirect" >&2
+  exit 1
+fi
+echo "ok   HTTP redirects to HTTPS"
 
 request 201 POST /items '{"name":"smoke test"}'
 id=$(jq -r '.id // empty' <<<"$body")

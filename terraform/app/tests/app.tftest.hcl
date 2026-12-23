@@ -92,7 +92,7 @@ mock_provider "aws" {
   }
 
   override_resource {
-    target = module.load_balancer.aws_lb_listener.http
+    target = module.load_balancer.aws_lb_listener.https
     values = { arn = "arn:aws:elasticloadbalancing:us-east-1:000000000000:listener/app/app/0000000000000003/0000000000000004" }
   }
 
@@ -157,13 +157,11 @@ run "network_rules" {
   command = plan
 
   assert {
-    condition = (
-      aws_vpc_security_group_ingress_rule.public.security_group_id == "sg-alb" &&
-      aws_vpc_security_group_ingress_rule.public.ip_protocol == "tcp" &&
-      aws_vpc_security_group_ingress_rule.public.from_port == 8080 &&
-      aws_vpc_security_group_ingress_rule.public.to_port == 8080
-    )
-    error_message = "Public access must reach only the load balancer, on port 8080."
+    condition = toset([
+      for rule in aws_vpc_security_group_ingress_rule.public :
+      "${rule.security_group_id} on ${rule.ip_protocol} ${rule.from_port}-${rule.to_port}"
+    ]) == toset(["sg-alb on tcp 8443-8443", "sg-alb on tcp 8080-8080"])
+    error_message = "Public access must reach only the load balancer, on ports 8443 and 8080."
   }
 
   assert {
@@ -316,5 +314,20 @@ run "attachment_permissions" {
       data.aws_iam_policy_document.attachments.statement[0].resources == toset(["arn:aws:s3:::app-attachments/*"])
     )
     error_message = "The API may only read, write and delete files in the attachments bucket."
+  }
+}
+
+run "https" {
+  command = plan
+
+  assert {
+    condition     = output.app_url == "https://localhost:8443" && module.load_balancer.https_port == 8443
+    error_message = "The app's address must be the HTTPS port."
+  }
+
+  # Otherwise browsers block uploads from the page.
+  assert {
+    condition     = module.attachments.allowed_origins == toset([output.app_url])
+    error_message = "Only the app's own page may upload files."
   }
 }

@@ -32,3 +32,13 @@ output "alerts_queue_url" {
   description = "Address of the queue that keeps the alerts"
   value       = module.alerts.queue_url
 }
+
+output "certificate_arn" {
+  description = "ARN of the certificate for HTTPS"
+  value       = aws_acm_certificate_validation.this.certificate_arn
+}
+
+output "http_port" {
+  description = "Port that only redirects to HTTPS"
+  value       = module.load_balancer.http_port
+}

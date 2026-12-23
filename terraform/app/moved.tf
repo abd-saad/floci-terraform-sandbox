@@ -5,11 +5,6 @@ moved {
 }
 
 moved {
-  from = module.app.aws_vpc_security_group_ingress_rule.public
-  to   = aws_vpc_security_group_ingress_rule.public
-}
-
-moved {
   from = module.app.aws_vpc_security_group_ingress_rule.tier
   to   = aws_vpc_security_group_ingress_rule.tier
 }
@@ -138,4 +133,10 @@ moved {
 moved {
   from = aws_vpc_security_group_egress_rule.tier["database"]
   to   = aws_vpc_security_group_egress_rule.tier["api-to-database"]
+}
+
+# HTTPS got a rule of its own.
+moved {
+  from = aws_vpc_security_group_ingress_rule.public
+  to   = aws_vpc_security_group_ingress_rule.public["http"]
 }

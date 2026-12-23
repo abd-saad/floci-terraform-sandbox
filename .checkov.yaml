@@ -12,10 +12,7 @@ quiet: true
 # Rules that don't suit a disposable local sandbox. Revisit each one before using this
 # code on real AWS.
 skip-check:
-  - CKV_AWS_2 # HTTPS: there is no domain or certificate for localhost
-  - CKV_AWS_103 # TLS 1.2 on the load balancer: same reason
-  - CKV_AWS_378 # HTTPS to the containers: same reason
-  - CKV2_AWS_20 # HTTP to HTTPS redirect: same reason
+  - CKV_AWS_378 # HTTPS to the containers: traffic behind the load balancer stays in the VPC
   - CKV2_AWS_28 # Web application firewall: the app is only reachable from localhost
   - CKV_AWS_91 # Load balancer access logs: need a log bucket nobody would read
   - CKV_AWS_150 # Load balancer deletion protection: `mise run destroy` must work

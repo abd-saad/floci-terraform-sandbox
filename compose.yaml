@@ -1,13 +1,14 @@
 services:
   floci:
-    image: floci/floci:2.7.0
+    image: floci/floci:2.7.0@sha256:a1e100040c3930a17ac3cf475a26688bd9c11b87ddfed37a3064259312338687
     # Time to stop its containers and release their network interfaces. Docker's
     # default is 10 seconds.
     stop_grace_period: 60s
     ports:
       # Localhost only: floci accepts any credentials and has the Docker socket.
       - "127.0.0.1:4566:4566"
-      # Load balancer listener for the app stack.
+      # Load balancer of the app stack: HTTPS, and HTTP that redirects to it.
+      - "127.0.0.1:8443:8443"
       - "127.0.0.1:8080:8080"
     environment:
       # Service name, so containers floci starts (such as ECS tasks) can reach it.

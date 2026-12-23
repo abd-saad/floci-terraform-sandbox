@@ -9,6 +9,7 @@ account or costs money.
   set aside on a second queue, and an alarm reports them.
 - **File attachments:** the browser sends files straight to a private S3 bucket and back, with
   links that work for five minutes.
+- **HTTPS:** with a certificate from ACM. Plain HTTP redirects to it.
 - **The AWS design you would expect:** a VPC with public, private and database subnets,
   containers on ECS Fargate, a database on RDS, and its password in Secrets Manager.
 - **Small stacks and modules:** the network and the app have separate state, and every
@@ -39,7 +40,9 @@ mise run smoke              # test it
 
 Terraform shows its plan and asks before it changes anything. Read the plan, then type `yes`.
 
-- **App:** <http://localhost:8080>
+- **App:** <https://localhost:8443>. Your browser warns that it doesn't trust the certificate,
+  because floci signed it itself. That is expected here, so continue to the page.
+  <http://localhost:8080> leads to the same place.
 - **Web console:** <http://localhost:4566/_floci/ui>, to look at the AWS resources. It starts
   on your first visit.
 
@@ -47,7 +50,7 @@ Terraform shows its plan and asks before it changes anything. Read the plan, the
 
 ```mermaid
 flowchart TB
-    browser([Browser]) -->|localhost:8080| alb
+    browser([Browser]) -->|HTTPS, localhost:8443| alb
 
     subgraph vpc [VPC across two availability zones]
         subgraph public [Public subnets]
@@ -79,7 +82,7 @@ flowchart TB
 ### What happens when you add an item
 
 1. You type a name on the page and select **Add**. The page came from the `web` service.
-2. The browser sends `POST /items` to the load balancer on port 8080.
+2. The browser sends `POST /items` to the load balancer over HTTPS.
 3. The path matches `/items`, so the load balancer passes the request to the `api` service.
 4. The API checks that the name isn't empty, puts a job on the queue and saves the item as
    `pending` in PostgreSQL. ECS gave it the database password from Secrets Manager when the
@@ -254,7 +257,7 @@ Add one when something should be applied and destroyed on its own.
 ### Add an environment
 
 One emulator has room for only one environment. A second would clash on resource names and
-port 8080. So this is for another emulator or a real AWS account.
+ports 8080 and 8443. So this is for another emulator or a real AWS account.
 
 1. In both `terraform/networking/` and `terraform/app/`, create `envs/<env>/terraform.tfvars`.
    Copy the `dev` one and change the values.
@@ -311,11 +314,13 @@ This code is written for a disposable sandbox. Change at least this first:
 - **State bucket name.** `tfstate` must be a name nobody else on AWS uses. Change it in
   `terraform/bootstrap/variables.tf`, both `backend.tf` files and the
   `terraform_remote_state` block.
-- **HTTPS.** Traffic is plain HTTP on port 8080. You need a domain, a certificate and an HTTPS
-  listener.
+- **HTTPS.** The certificate is for `localhost`, which AWS won't issue. You need a domain, a DNS
+  record that proves it is yours, and ports 443 and 80 instead of 8443 and 8080. Behind the load
+  balancer, traffic is plain HTTP inside the VPC.
 - **Public access.** The load balancer accepts connections from anywhere. Here only your own
   machine can reach it, but on AWS the whole internet can, and the API has no login.
-- **App address.** The `app_url` output, which the smoke test uses, is always `localhost`.
+- **App address.** `app_url` in `terraform/app/locals.tf` is always `localhost`. The smoke test
+  and the upload rules use it.
 - **Database password.** RDS changes it every seven days, but a container only reads it when it
   starts. Redeploy after each change, or read the secret when connecting. The API and worker
   also log in as the database's main user, so create one with fewer rights.
@@ -335,6 +340,10 @@ This code is written for a disposable sandbox. Change at least this first:
 
 ## Troubleshooting
 
+- **Uploads fail in Safari.** Safari may block a secure page from sending files to floci's plain
+  HTTP address. Use Chrome or Firefox.
+- **Port 8443 or 8080 is in use.** Another program has it. Stop that program, or change the port
+  in both `compose.yaml` and `terraform/app/locals.tf`.
 - **`mise run destroy app` hangs on security groups.** Stop it, run `mise run down` and
   `mise run up`, then destroy again. That clears network interfaces left behind by a crash.
 - **`mise run destroy networking` fails.** Destroy `app` first, because it uses the VPC.

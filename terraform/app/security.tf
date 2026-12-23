@@ -25,14 +25,19 @@ locals {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "public" {
-  description       = "HTTP from anywhere"
+  for_each = {
+    https = local.https_port
+    http  = local.http_port # Only redirects to HTTPS
+  }
+
+  description       = "${upper(each.key)} from anywhere"
   security_group_id = local.security_group_ids.alb
   ip_protocol       = "tcp"
-  from_port         = local.listener_port
-  to_port           = local.listener_port
+  from_port         = each.value
+  to_port           = each.value
   cidr_ipv4         = "0.0.0.0/0"
 
-  tags = merge(local.rule_tags, { Name = "${local.name}-alb-from-internet" })
+  tags = merge(local.rule_tags, { Name = "${local.name}-alb-from-internet-${each.key}" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "tier" {

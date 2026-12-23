@@ -26,6 +26,11 @@ mock_provider "aws" {
 
   override_resource {
     target = aws_lb_listener.http
+    values = { arn = "arn:aws:elasticloadbalancing:us-east-1:000000000000:listener/app/app/0000000000000003/0000000000000005" }
+  }
+
+  override_resource {
+    target = aws_lb_listener.https
     values = { arn = "arn:aws:elasticloadbalancing:us-east-1:000000000000:listener/app/app/0000000000000003/0000000000000004" }
   }
 }
@@ -34,7 +39,9 @@ variables {
   name            = "app"
   vpc_id          = "vpc-test"
   subnet_ids      = ["subnet-public-a", "subnet-public-b"]
-  listener_port   = 8080
+  https_port      = 8443
+  http_port       = 8080
+  certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/test"
   default_service = "web"
   tags            = { Team = "test" }
 
@@ -126,8 +133,42 @@ run "routing" {
   }
 
   assert {
-    condition     = endswith(aws_lb_listener.http.default_action[0].target_group_arn, "targetgroup/app-web/0000000000000001")
+    condition     = endswith(aws_lb_listener.https.default_action[0].target_group_arn, "targetgroup/app-web/0000000000000001")
     error_message = "Everything else must go to the web page."
+  }
+}
+
+run "https" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_lb_listener.https.protocol == "HTTPS" &&
+      aws_lb_listener.https.port == 8443 &&
+      aws_lb_listener.https.certificate_arn == "arn:aws:acm:us-east-1:000000000000:certificate/test"
+    )
+    error_message = "The app must be served over HTTPS with the given certificate."
+  }
+
+  assert {
+    condition     = startswith(aws_lb_listener.https.ssl_policy, "ELBSecurityPolicy-TLS13-1-2-")
+    error_message = "HTTPS must refuse versions older than TLS 1.2."
+  }
+
+  assert {
+    condition     = endswith(aws_lb_listener_rule.service["api"].listener_arn, "listener/app/app/0000000000000003/0000000000000004")
+    error_message = "The rules belong on the HTTPS listener."
+  }
+
+  assert {
+    condition = (
+      aws_lb_listener.http.port == 8080 &&
+      aws_lb_listener.http.default_action[0].type == "redirect" &&
+      aws_lb_listener.http.default_action[0].redirect[0].protocol == "HTTPS" &&
+      aws_lb_listener.http.default_action[0].redirect[0].port == "8443" &&
+      aws_lb_listener.http.default_action[0].redirect[0].status_code == "HTTP_302"
+    )
+    error_message = "HTTP must only redirect to HTTPS, and temporarily."
   }
 }
 
@@ -135,8 +176,8 @@ run "outputs" {
   command = plan
 
   assert {
-    condition     = output.security_group_id == "sg-alb" && output.listener_port == 8080
-    error_message = "Callers need the security group and port to write their connection rules."
+    condition     = output.security_group_id == "sg-alb" && output.https_port == 8443 && output.http_port == 8080
+    error_message = "Callers need the security group and ports to write their connection rules."
   }
 
   assert {
@@ -202,4 +243,14 @@ run "rejects_single_subnet" {
   }
 
   expect_failures = [var.subnet_ids]
+}
+
+run "rejects_shared_port" {
+  command = plan
+
+  variables {
+    http_port = 8443
+  }
+
+  expect_failures = [var.http_port]
 }
