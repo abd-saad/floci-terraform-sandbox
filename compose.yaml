@@ -1,6 +1,9 @@
 services:
   floci:
     image: floci/floci:2.7.0
+    # Time to stop its containers and release their network interfaces. Docker's
+    # default is 10 seconds.
+    stop_grace_period: 60s
     ports:
       # Localhost only: floci accepts any credentials and has the Docker socket.
       - "127.0.0.1:4566:4566"

@@ -32,6 +32,7 @@ Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
 | `terraform/app/` | Three-tier app: load balancer, ECS services and PostgreSQL. Needs `networking` |
 | `terraform/app/src/` | Source and Dockerfile for the `web` and `api` images |
 | `scripts/push-image.sh` | Builds an image and pushes it to floci's ECR. Terraform runs it |
+| `scripts/prune-interfaces.sh` | Removes network interfaces left by a crash. `mise run up` runs it |
 | `scripts/smoke.sh` | End-to-end test of the app |
 
 ## Tasks
@@ -82,6 +83,8 @@ changed.
   `terraform/app/ecs.tf` and `scripts/push-image.sh`.
 - Destroying `app` deletes the database and its data.
 - Destroy `app` before `networking`, because it uses the VPC.
+- If `destroy app` hangs on security groups, stop it, run `mise run down` and `mise run up`,
+  then destroy again. That clears network interfaces left behind by a crash.
 - `mise run down` leaves floci's image registry container running. It holds your images.
 
 ## Add a stack
