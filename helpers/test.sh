@@ -11,12 +11,18 @@ export TF_PLUGIN_CACHE_DIR=${TF_PLUGIN_CACHE_DIR:-$HOME/.terraform.d/plugin-cach
 export TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true
 mkdir -p "$TF_PLUGIN_CACHE_DIR"
 
-logs=$(mktemp -d)
-trap 'rm -rf "$logs"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Runs Terraform in the directory with the given index. Each one gets a temporary data folder,
+# because .terraform may point to state in floci, which would then have to be running.
+tf() {
+  TF_DATA_DIR="$work/$1.data" terraform -chdir="${dirs[$1]}" "${@:2}"
+}
 
 test_dir() {
-  terraform -chdir="$1" validate &&
-    if [[ -d $1/tests ]]; then terraform -chdir="$1" test; fi
+  tf "$1" validate &&
+    if [[ -d ${dirs[$1]}/tests ]]; then tf "$1" test; fi
 }
 
 dirs=()
@@ -25,13 +31,13 @@ while IFS= read -r file; do
 done < <(find . -name .terraform -prune -o -name versions.tf -print | sort)
 
 # One at a time, because the shared provider folder doesn't support parallel downloads.
-for dir in "${dirs[@]}"; do
-  terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+for i in "${!dirs[@]}"; do
+  tf "$i" init -backend=false -input=false >/dev/null
 done
 
 pids=()
 for i in "${!dirs[@]}"; do
-  test_dir "${dirs[$i]}" >"$logs/$i" 2>&1 &
+  test_dir "$i" >"$work/$i.log" 2>&1 &
   pids+=($!)
 done
 
@@ -40,6 +46,6 @@ for i in "${!dirs[@]}"; do
   result=ok
   wait "${pids[$i]}" || { result=FAILED failed=1; }
   echo "== ${dirs[$i]#./}: $result"
-  cat "$logs/$i"
+  cat "$work/$i.log"
 done
 exit "$failed"
