@@ -68,8 +68,8 @@ If you skip a security rule in `.checkov.yaml`, write the reason next to it.
 
 ## What floci doesn't do
 
-- It doesn't enforce security groups in this setup, so a working app proves nothing about
-  them. Only the Terraform tests do.
+- It doesn't enforce security groups or IAM permissions in this setup, so a working app proves
+  nothing about them. Only the Terraform tests do.
 - Some services only store their settings: WAF doesn't filter traffic, and AWS Backup copies
   no data. Check floci's docs before adding a service.
 

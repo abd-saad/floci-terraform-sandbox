@@ -9,6 +9,9 @@
 plan
 graph.png
 
+# Python
+__pycache__/
+
 # Emulator data
 /data/
 
