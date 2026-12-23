@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: mise run check
+
+  # Builds everything from nothing in floci, then tests the running app.
+  e2e:
+    name: End to end
+    # The app images are built for ARM64.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      TF_CLI_ARGS_apply: -auto-approve
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: terraform
+      - run: mise run up
+      - run: mise run bootstrap
+      - run: mise run apply networking
+      - run: mise run apply app
+      - run: mise run smoke
+      - name: Check that a second plan has no changes
+        run: |
+          for stack in bootstrap networking app; do
+            mise exec -- terraform -chdir="terraform/$stack" plan -input=false -detailed-exitcode
+          done
+      - name: Show floci logs
+        if: failure()
+        run: |
+          docker ps --all
+          docker compose logs --no-color --tail 500

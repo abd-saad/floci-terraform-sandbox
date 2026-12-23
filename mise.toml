@@ -2,6 +2,7 @@
 terraform = "1.11.4"
 tflint = "0.64.0"
 shellcheck = "0.12.0"
+actionlint = "1.7.12"
 uv = "0.14.0" # Installs checkov
 "pypi:checkov" = "3.4.15"
 
@@ -69,6 +70,10 @@ run = 'tflint --recursive --config="$PWD/.tflint.hcl"'
 [tasks."check:shellcheck"]
 description = "Lint shell scripts"
 run = "shellcheck scripts/*.sh"
+
+[tasks."check:actionlint"]
+description = "Lint the CI workflow"
+run = "actionlint"
 
 [tasks."check:security"]
 description = "Scan Terraform and Dockerfiles for security problems"
