@@ -71,9 +71,9 @@ run "names" {
   assert {
     condition = (
       aws_security_group.this.tags == tomap({ Team = "test", Name = "app-web" }) &&
-      aws_ecs_service.this.tags == tomap({ Team = "test" })
+      aws_ecs_service.this.tags == tomap({ Team = "test", Name = "app-web" })
     )
-    error_message = "Every resource gets the caller's tags, and the security group also a Name."
+    error_message = "Every resource needs the caller's tags and a Name."
   }
 }
 

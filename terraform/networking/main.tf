@@ -6,7 +6,7 @@ module "networking" {
   availability_zone_count = var.availability_zone_count
 
   tags = {
-    Terraform   = "true"
-    Environment = var.environment
+    AppRole    = "network"
+    AppPurpose = "Network for the app"
   }
 }

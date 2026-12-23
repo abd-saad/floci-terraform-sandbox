@@ -16,6 +16,8 @@ resource "aws_vpc_security_group_ingress_rule" "public" {
   from_port         = local.listener_port
   to_port           = local.listener_port
   cidr_ipv4         = "0.0.0.0/0"
+
+  tags = { Name = "${local.name}-alb-from-internet" }
 }
 
 resource "aws_vpc_security_group_ingress_rule" "tier" {
@@ -32,6 +34,8 @@ resource "aws_vpc_security_group_ingress_rule" "tier" {
   ip_protocol                  = "tcp"
   from_port                    = each.value.port
   to_port                      = each.value.port
+
+  tags = { Name = "${local.name}-${each.key}-from-${each.value.from}" }
 }
 
 # The database has no outbound rule because it never opens connections.

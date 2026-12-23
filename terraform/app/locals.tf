@@ -11,6 +11,7 @@ locals {
       port                       = 80
       health_path                = "/"
       security_group_description = "Web tier: from the load balancer"
+      purpose                    = "Web page"
     }
 
     api = {
@@ -19,6 +20,7 @@ locals {
       path_patterns              = ["/items", "/items/*"]
       priority                   = 10
       security_group_description = "API tier: from the load balancer"
+      purpose                    = "Items API"
     }
   }
 
@@ -37,10 +39,5 @@ locals {
     api = [
       { name = "PGPASSWORD", valueFrom = "${module.database.secret_arn}:password::" },
     ]
-  }
-
-  tags = {
-    Terraform   = "true"
-    Environment = var.environment
   }
 }

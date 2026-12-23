@@ -25,7 +25,7 @@ resource "aws_db_instance" "this" {
   skip_final_snapshot   = true
   copy_tags_to_snapshot = true
 
-  tags = var.tags
+  tags = merge(var.tags, { Name = var.name })
 }
 
 # The calling stack adds the rules. The database never opens connections, so it needs no

@@ -21,7 +21,12 @@ data "aws_iam_policy_document" "database_secret" {
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-execution"
   assume_role_policy = data.aws_iam_policy_document.assume_role.json
-  tags               = local.tags
+
+  tags = {
+    Name       = "${local.name}-execution"
+    AppRole    = "execution-role"
+    AppPurpose = "Lets ECS start the containers"
+  }
 }
 
 resource "aws_iam_role_policy_attachment" "execution" {

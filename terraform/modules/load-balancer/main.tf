@@ -12,7 +12,7 @@ resource "aws_lb" "this" {
   subnets                    = var.subnet_ids
   security_groups            = [aws_security_group.this.id]
   drop_invalid_header_fields = true
-  tags                       = var.tags
+  tags                       = merge(var.tags, { Name = var.name })
 }
 
 resource "aws_lb_target_group" "service" {
@@ -33,7 +33,7 @@ resource "aws_lb_target_group" "service" {
     unhealthy_threshold = 3
   }
 
-  tags = var.tags
+  tags = merge(var.tags, { Name = "${var.name}-${each.key}" })
 }
 
 resource "aws_lb_listener" "http" {
@@ -46,7 +46,7 @@ resource "aws_lb_listener" "http" {
     target_group_arn = aws_lb_target_group.service[var.default_service].arn
   }
 
-  tags = var.tags
+  tags = merge(var.tags, { Name = "${var.name}-http" })
 }
 
 resource "aws_lb_listener_rule" "service" {
@@ -66,5 +66,5 @@ resource "aws_lb_listener_rule" "service" {
     }
   }
 
-  tags = var.tags
+  tags = merge(var.tags, { Name = "${var.name}-${each.key}" })
 }

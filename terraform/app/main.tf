@@ -25,12 +25,21 @@ module "load_balancer" {
   listener_port   = local.listener_port
   services        = local.services
   default_service = "web"
-  tags            = local.tags
+
+  tags = {
+    AppRole    = "load-balancer"
+    AppPurpose = "Entry point"
+  }
 }
 
 resource "aws_ecs_cluster" "this" {
   name = local.name
-  tags = local.tags
+
+  tags = {
+    Name       = local.name
+    AppRole    = "cluster"
+    AppPurpose = "Runs the containers"
+  }
 }
 
 module "service" {
@@ -57,7 +66,10 @@ module "service" {
   environment        = lookup(local.environment, each.key, [])
   secrets            = lookup(local.secrets, each.key, [])
 
-  tags = local.tags
+  tags = {
+    AppRole    = each.key
+    AppPurpose = each.value.purpose
+  }
 
   # ECS needs these permissions before it can start a container.
   depends_on = [
@@ -77,5 +89,9 @@ module "database" {
   allocated_storage_gib = var.database_allocated_storage_gib
   database_name         = "app"
   username              = "app"
-  tags                  = local.tags
+
+  tags = {
+    AppRole    = "database"
+    AppPurpose = "Stores the items"
+  }
 }

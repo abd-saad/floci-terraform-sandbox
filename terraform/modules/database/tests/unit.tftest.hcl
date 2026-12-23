@@ -87,10 +87,10 @@ run "identity" {
 
   assert {
     condition = (
-      aws_db_instance.this.tags == tomap({ Team = "test" }) &&
+      aws_db_instance.this.tags == tomap({ Team = "test", Name = "shop" }) &&
       aws_security_group.this.tags == tomap({ Team = "test", Name = "shop-database" })
     )
-    error_message = "Both resources need the caller's tags, and only the security group a Name tag."
+    error_message = "Both resources need the caller's tags and a Name."
   }
 }
 

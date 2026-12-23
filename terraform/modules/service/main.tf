@@ -18,7 +18,7 @@ resource "aws_ecr_repository" "this" {
   name                 = "${var.app_name}/${var.name}"
   image_tag_mutability = "IMMUTABLE"
   force_delete         = true
-  tags                 = var.tags
+  tags                 = merge(var.tags, { Name = "${var.app_name}/${var.name}" })
 
   image_scanning_configuration {
     scan_on_push = true
@@ -46,7 +46,7 @@ resource "terraform_data" "image" {
 resource "aws_cloudwatch_log_group" "this" {
   name              = "/ecs/${var.app_name}/${var.name}"
   retention_in_days = var.log_retention_days
-  tags              = var.tags
+  tags              = merge(var.tags, { Name = "/ecs/${var.app_name}/${var.name}" })
 }
 
 # Has no rules of its own. The calling stack decides who may connect to whom.
@@ -91,7 +91,7 @@ resource "aws_ecs_task_definition" "this" {
     }
   }])
 
-  tags = var.tags
+  tags = merge(var.tags, { Name = "${var.app_name}-${var.name}" })
 
   depends_on = [terraform_data.image]
 }
@@ -121,5 +121,5 @@ resource "aws_ecs_service" "this" {
     }
   }
 
-  tags = var.tags
+  tags = merge(var.tags, { Name = "${var.app_name}-${var.name}" })
 }
