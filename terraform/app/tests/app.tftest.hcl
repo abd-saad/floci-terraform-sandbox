@@ -81,6 +81,8 @@ override_data {
       private_subnet_ids         = ["subnet-private-a", "subnet-private-b"]
       database_subnet_ids        = ["subnet-database-a", "subnet-database-b"]
       database_subnet_group_name = "database"
+      endpoint_security_group_id = "sg-endpoint"
+      s3_prefix_list_id          = "pl-s3"
     }
   }
 }
@@ -126,11 +128,36 @@ run "network_rules" {
     error_message = "Only the load balancer may accept traffic from an IP range."
   }
 
+  # Everything each tier may connect to. A tier that isn't listed may not connect anywhere.
   assert {
-    condition = !contains(
-      [for rule in aws_vpc_security_group_egress_rule.all : rule.security_group_id], "sg-database"
-    )
-    error_message = "The database must have no outbound rule."
+    condition = toset([
+      for rule in concat(
+        values(aws_vpc_security_group_egress_rule.tier),
+        values(aws_vpc_security_group_egress_rule.endpoint),
+        values(aws_vpc_security_group_egress_rule.s3),
+      ) :
+      "${rule.security_group_id} to ${coalesce(rule.referenced_security_group_id, rule.prefix_list_id, "anywhere")} on ${rule.from_port}-${rule.to_port}"
+      ]) == toset([
+      "sg-alb to sg-web on 80-80",
+      "sg-alb to sg-api on 8000-8000",
+      "sg-api to sg-database on 5432-5432",
+      "sg-web to sg-endpoint on 443-443",
+      "sg-api to sg-endpoint on 443-443",
+      "sg-web to pl-s3 on 443-443",
+      "sg-api to pl-s3 on 443-443",
+    ])
+    error_message = "Each tier may connect only to what it needs, and the database to nothing."
+  }
+
+  assert {
+    condition = alltrue([
+      for rule in concat(
+        values(aws_vpc_security_group_egress_rule.tier),
+        values(aws_vpc_security_group_egress_rule.endpoint),
+        values(aws_vpc_security_group_egress_rule.s3),
+      ) : rule.cidr_ipv4 == null && rule.cidr_ipv6 == null && rule.ip_protocol == "tcp"
+    ])
+    error_message = "No tier may connect to an IP range."
   }
 }
 

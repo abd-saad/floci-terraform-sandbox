@@ -37,3 +37,13 @@ output "database_route_table_id" {
   description = "ID of the route table of the database subnets, which has no route to the internet"
   value       = aws_route_table.database.id
 }
+
+output "endpoint_security_group_id" {
+  description = "ID of the security group of the VPC endpoints, for outbound rules"
+  value       = aws_security_group.endpoint.id
+}
+
+output "s3_prefix_list_id" {
+  description = "ID of the list of S3 addresses, for outbound rules"
+  value       = aws_vpc_endpoint.s3.prefix_list_id
+}

@@ -27,3 +27,13 @@ output "database_subnet_group_name" {
   description = "Name of the RDS subnet group"
   value       = module.networking.database_subnet_group_name
 }
+
+output "endpoint_security_group_id" {
+  description = "ID of the security group of the VPC endpoints, for outbound rules"
+  value       = module.networking.endpoint_security_group_id
+}
+
+output "s3_prefix_list_id" {
+  description = "ID of the list of S3 addresses, for outbound rules"
+  value       = module.networking.s3_prefix_list_id
+}

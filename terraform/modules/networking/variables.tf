@@ -33,6 +33,12 @@ variable "availability_zone_count" {
   }
 }
 
+variable "interface_endpoints" {
+  description = "AWS services to reach privately, such as logs or ecr.api. S3 is always included"
+  type        = set(string)
+  nullable    = false
+}
+
 variable "tags" {
   description = "Tags for every resource that supports them, next to its own Name tag"
   type        = map(string)

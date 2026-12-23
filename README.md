@@ -96,7 +96,7 @@ stacks call.
 
 | Module | What it creates |
 |---|---|
-| [`networking`](terraform/modules/networking/README.md) | VPC, subnets and routes |
+| [`networking`](terraform/modules/networking/README.md) | VPC, subnets, routes and private connections to AWS services |
 | [`load-balancer`](terraform/modules/load-balancer/README.md) | Load balancer that picks a service by path |
 | [`service`](terraform/modules/service/README.md) | One service on ECS, with its image |
 | [`database`](terraform/modules/database/README.md) | PostgreSQL database |
@@ -165,12 +165,11 @@ A service is a container behind the load balancer, such as `web` or `api`. For o
      them no request reaches the service, and ECS refuses to start it.
 3. If it needs settings, add them to `local.environment` in the same file. Passwords go in
    `local.secrets`, and the role in `terraform/app/iam.tf` must be allowed to read them.
-4. Add its rules in `terraform/app/security.tf`, or nothing may connect to it:
-   - its group in `security_group_ids`
-   - who may connect to it, in the `tier` rule
-   - its name in the outbound rule. It needs this to download its image and write logs.
-5. If it uses the database, add a separate rule for that. The `tier` rule allows one source
-   for each target, and the database already has `api`.
+4. In `terraform/app/security.tf`, add its group to `security_group_ids`, and who connects to
+   it to `connections`. The rules for both sides come from that. Its access to AWS services
+   is added automatically.
+5. If it uses the database, add a separate pair of rules for that. `connections` allows one
+   source for each target, and the database already has `api`.
 6. Update `terraform/app/tests/app.tftest.hcl`, which lists every allowed connection, and add
    the new paths to `helpers/smoke.sh`.
 7. Run `mise run check`, `mise run apply app` and `mise run smoke`.
@@ -273,7 +272,7 @@ This code is written for a disposable sandbox. Change at least this first:
   comments in the Terraform files.
 - **Outages.** There is one NAT gateway, one database instance and one container per service.
   If one fails, there is no spare.
-- **Costs.** The NAT gateway, load balancer, database and containers cost money for as long as
+- **Costs.** The NAT gateway, VPC endpoints, load balancer, database and containers cost money for as long as
   they exist, even when nobody uses the app. Destroy what you don't need.
 
 ## Troubleshooting

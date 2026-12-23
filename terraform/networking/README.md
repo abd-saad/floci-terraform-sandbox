@@ -25,7 +25,7 @@ and everything in it.
 mise run destroy networking
 ```
 
-This deletes the VPC, its subnets and the NAT gateway. Destroy [`app`](../app/README.md)
+This deletes the VPC, its subnets, the NAT gateway and the VPC endpoints. Destroy [`app`](../app/README.md)
 first, because it runs inside this network.
 
 <!-- BEGIN_TF_DOCS -->
@@ -50,8 +50,10 @@ first, because it runs inside this network.
 | ---- | ----------- |
 | <a name="output_database_subnet_group_name"></a> [database\_subnet\_group\_name](#output\_database\_subnet\_group\_name) | Name of the RDS subnet group |
 | <a name="output_database_subnet_ids"></a> [database\_subnet\_ids](#output\_database\_subnet\_ids) | IDs of the database subnets |
+| <a name="output_endpoint_security_group_id"></a> [endpoint\_security\_group\_id](#output\_endpoint\_security\_group\_id) | ID of the security group of the VPC endpoints, for outbound rules |
 | <a name="output_private_subnet_ids"></a> [private\_subnet\_ids](#output\_private\_subnet\_ids) | IDs of the private subnets |
 | <a name="output_public_subnet_ids"></a> [public\_subnet\_ids](#output\_public\_subnet\_ids) | IDs of the public subnets |
+| <a name="output_s3_prefix_list_id"></a> [s3\_prefix\_list\_id](#output\_s3\_prefix\_list\_id) | ID of the list of S3 addresses, for outbound rules |
 | <a name="output_vpc_cidr_block"></a> [vpc\_cidr\_block](#output\_vpc\_cidr\_block) | IP range of the VPC |
 | <a name="output_vpc_id"></a> [vpc\_id](#output\_vpc\_id) | ID of the VPC |
 <!-- END_TF_DOCS -->

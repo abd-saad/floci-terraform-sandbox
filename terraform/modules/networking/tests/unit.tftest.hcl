@@ -4,6 +4,15 @@ mock_provider "aws" {
   # Known IDs, so the tests can tell the subnets and route tables apart.
   override_during = plan
 
+  mock_data "aws_region" {
+    defaults = { region = "us-east-1" }
+  }
+
+  override_resource {
+    target = aws_security_group.endpoint
+    values = { id = "sg-endpoint" }
+  }
+
   mock_data "aws_availability_zones" {
     defaults = {
       names = ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1e"]
@@ -84,6 +93,7 @@ variables {
   name                    = "main"
   vpc_cidr_block          = "10.0.0.0/16"
   availability_zone_count = 2
+  interface_endpoints     = ["ecr.api", "logs"]
   tags                    = { Environment = "test" }
 }
 
@@ -223,6 +233,42 @@ run "routing" {
       ], output.database_route_table_id)
     )
     error_message = "The database subnets must have no route to the internet."
+  }
+}
+
+run "endpoints" {
+  command = plan
+
+  assert {
+    condition = { for name, endpoint in aws_vpc_endpoint.interface : name => endpoint.service_name } == {
+      "ecr.api" = "com.amazonaws.us-east-1.ecr.api"
+      "logs"    = "com.amazonaws.us-east-1.logs"
+    }
+    error_message = "There should be one endpoint for each service asked for."
+  }
+
+  assert {
+    condition = alltrue([
+      for endpoint in aws_vpc_endpoint.interface :
+      endpoint.private_dns_enabled &&
+      endpoint.security_group_ids == toset(["sg-endpoint"]) &&
+      endpoint.subnet_ids == toset([for subnet in aws_subnet.private : subnet.id])
+    ])
+    error_message = "Endpoints belong in the private subnets, with their own security group and private DNS."
+  }
+
+  assert {
+    condition     = aws_vpc_endpoint.s3.route_table_ids == toset([aws_route_table.private.id])
+    error_message = "Only the private route table should lead to S3."
+  }
+
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.endpoint.cidr_ipv4 == "10.0.0.0/16" &&
+      aws_vpc_security_group_ingress_rule.endpoint.from_port == 443 &&
+      aws_vpc_security_group_ingress_rule.endpoint.to_port == 443
+    )
+    error_message = "Endpoints should accept only HTTPS from inside the VPC."
   }
 }
 
