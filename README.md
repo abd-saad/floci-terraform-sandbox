@@ -365,8 +365,8 @@ This code is written for a disposable sandbox. Change at least this first:
 
 ### Start over
 
-> **Warning:** destroying `app` deletes the database, its data and all attached files. The steps below delete
-> everything in the emulator: the database, the images and the Terraform state.
+> **Warning:** destroying `app` deletes the database, its data and all attached files. The steps
+> below delete everything in the emulator: the database, the images and the Terraform state.
 
 ```sh
 mise run destroy app
@@ -374,6 +374,13 @@ mise run down
 docker rm -f floci-aws-ecr-registry
 docker volume rm floci-aws-ecr-registry-data
 rm -rf data
+```
+
+floci also keeps a Docker volume with the data of every database it ever made. With floci
+running, this lists the ones that are no longer in use. Delete them with `docker volume rm`:
+
+```sh
+docker volume ls --filter name=floci-aws-rds-db --filter dangling=true
 ```
 
 Then follow the [quick start](#quick-start) again from `mise run up`.
