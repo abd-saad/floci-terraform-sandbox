@@ -5,13 +5,15 @@ Nothing here touches a real AWS account.
 
 ## Quick start
 
-Needs Docker and [mise](https://mise.jdx.dev), which installs Terraform and tflint.
+Needs Docker, `jq` and [mise](https://mise.jdx.dev), which installs Terraform and tflint.
 
 ```sh
 mise trust && mise install
 mise run up                 # start floci on localhost:4566
 mise run bootstrap          # create the state bucket
 mise run apply networking   # create the VPC
+mise run apply app          # create the items API
+mise run smoke              # test it (the first run downloads the Lambda image)
 ```
 
 Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
@@ -25,6 +27,8 @@ Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
 | `terraform/_aws/` | `floci` AWS profile. The `test`/`test` credentials are dummies |
 | `terraform/bootstrap/` | S3 bucket for remote state. Keeps its own state locally |
 | `terraform/networking/` | VPC, public and private subnets in two AZs, one NAT gateway |
+| `terraform/app/` | Items API: API Gateway, Lambda (Python) and DynamoDB. Needs `networking` |
+| `scripts/smoke.sh` | End-to-end test of the items API |
 
 ## Tasks
 
@@ -35,8 +39,30 @@ Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
 | `mise run plan <stack>` | Show pending changes |
 | `mise run apply <stack>` | Apply a stack |
 | `mise run destroy <stack>` | Destroy a stack |
+| `mise run smoke` | Test the items API end to end |
 | `mise run fmt` | Format Terraform files |
 | `mise run check` | Check formatting, validate and lint |
+
+## Items API
+
+```sh
+URL=$(terraform -chdir=terraform/app output -raw api_url)
+curl -X POST "$URL/items" -d '{"name":"first"}'
+curl "$URL/items"
+```
+
+| Route | Result |
+|---|---|
+| `POST /items` | Create an item. Needs a non-empty `name` |
+| `GET /items` | List up to 100 items |
+| `GET /items/{id}` | Get one item |
+| `DELETE /items/{id}` | Delete one item |
+
+- The function is attached to the private subnets, but floci doesn't enforce security
+  groups or NAT. A working call here doesn't prove the network rules are right.
+- Lambda is set to `arm64` for Apple Silicon. On an Intel machine, change
+  `architectures` in `terraform/app/lambda.tf` to `x86_64`.
+- Destroy `app` before `networking`, because it uses the VPC.
 
 ## Add a stack
 
@@ -45,29 +71,8 @@ Web console: open <http://localhost:4566/_floci/ui>. It starts on first visit.
    would overwrite each other's state.
 3. Add your resources, then run `mise run apply <stack>`.
 
-To use the VPC from another stack:
-
-```hcl
-data "terraform_remote_state" "networking" {
-  backend = "s3"
-
-  config = {
-    bucket                      = "tfstate"
-    key                         = "networking/terraform.tfstate"
-    region                      = "us-east-1"
-    profile                     = "floci"
-    shared_config_files         = ["../_aws/conf"]
-    shared_credentials_files    = ["../_aws/creds"]
-    endpoints                   = { s3 = "http://localhost:4566" }
-    skip_credentials_validation = true
-    skip_requesting_account_id  = true
-    skip_metadata_api_check     = true
-    use_path_style              = true
-  }
-}
-
-# data.terraform_remote_state.networking.outputs.private_subnet_ids
-```
+To use the VPC from another stack, copy the `terraform_remote_state` block from
+`terraform/app/main.tf`.
 
 ## Start over
 
@@ -79,4 +84,5 @@ rm -rf data
 mise run up
 mise run bootstrap
 mise run apply networking
+mise run apply app
 ```

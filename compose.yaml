@@ -5,6 +5,8 @@ services:
       # Localhost only: floci accepts any credentials and has the Docker socket.
       - "127.0.0.1:4566:4566"
     environment:
+      # Service name, so containers floci starts (such as Lambda) can reach it.
+      FLOCI_HOSTNAME: floci
       # The default mode is "memory", which loses everything on restart.
       FLOCI_STORAGE_MODE: persistent
       FLOCI_STORAGE_PERSISTENT_PATH: /app/data

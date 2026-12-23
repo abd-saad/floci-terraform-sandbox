@@ -62,3 +62,7 @@ run = [
   ''',
   'tflint --recursive --config="$PWD/.tflint.hcl"',
 ]
+
+[tasks.smoke]
+description = "Test the app stack's API end to end"
+run = "scripts/smoke.sh"
