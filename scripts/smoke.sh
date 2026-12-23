@@ -53,9 +53,11 @@ id=$(jq -r '.id // empty' <<<"$body")
 expect '.name == "smoke test" and (.id | length > 0)'
 
 request 200 GET "/items/$id"
+# shellcheck disable=SC2016 # $id is a jq variable
 expect '.id == $id and .name == "smoke test"' --arg id "$id"
 
 request 200 GET /items
+# shellcheck disable=SC2016 # $id is a jq variable
 expect 'any(.items[]; .id == $id)' --arg id "$id"
 
 request 204 DELETE "/items/$id"

@@ -1,6 +1,7 @@
 [tools]
 terraform = "1.11.4"
 tflint = "0.64.0"
+shellcheck = "0.12.0"
 
 [tasks.up]
 description = "Start floci and wait until it is healthy"
@@ -52,19 +53,24 @@ description = "Format all Terraform files"
 run = "terraform fmt -recursive terraform"
 
 [tasks.check]
-description = "Check formatting, validate every stack and lint"
-run = [
-  "terraform fmt -check -recursive terraform",
-  '''
-  for dir in terraform/*/; do
-    [ -f "$dir/provider.tf" ] || continue
-    echo "validate $dir"
-    terraform -chdir="$dir" init -backend=false -input=false >/dev/null
-    terraform -chdir="$dir" validate
-  done
-  ''',
-  'tflint --recursive --config="$PWD/.tflint.hcl"',
-]
+description = "Run every check that doesn't need floci"
+depends = ["check:*", "test"]
+
+[tasks."check:fmt"]
+description = "Check Terraform formatting"
+run = "terraform fmt -check -recursive terraform"
+
+[tasks."check:tflint"]
+description = "Lint Terraform"
+run = 'tflint --recursive --config="$PWD/.tflint.hcl"'
+
+[tasks."check:shellcheck"]
+description = "Lint shell scripts"
+run = "shellcheck scripts/*.sh"
+
+[tasks.test]
+description = "Validate every stack and test it against a mocked AWS"
+run = "scripts/test.sh"
 
 [tasks.smoke]
 description = "Test the app stack's API end to end"
